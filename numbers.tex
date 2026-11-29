@@ -1,0 +1,31 @@
+% Frozen result macros for the VLDB draft. Sources:
+%  WGB main: VLDB_2026_Manuscript/data/wgb_arms.json (export_wgb.py; score_resumable gpt-5-mini judge path; paired bootstrap 10k seed 0; exact McNemar)
+%  Ablation: agentic_rag_final/ablation/results_analysis/analyze_ablations.out (frozen analyze_ablations.py sha 9041de98; pipeline judge path)
+%  TraCRQA/ASQA: experiments/subsets/make_tables_all.log and make_tables_qwen.log (2026-11-29)
+%  PROVISIONAL: every TraCRQA macro changes after the author gold-review CSV is applied and all systems are re-scored.
+\newcommand{\sys}{\textsc{ScopeRAG}} % working name -- author to choose
+% WildGraphBench multi-fact (191)
+\newcommand{\WgbN}{191}
+\newcommand{\WgbOurs}{101}
+\newcommand{\WgbOursAcc}{52.9}
+\newcommand{\WgbNaiveB}{47.6}
+\newcommand{\WgbMsLocalA}{46.6}
+\newcommand{\WgbDeltaNaive}{5.2}
+\newcommand{\WgbDeltaMsLocal}{6.3}
+% Corpus statistics (scoped catalogs)
+\newcommand{\WgbDocs}{3{,}823}
+\newcommand{\WgbParas}{568{,}642}
+\newcommand{\WgbAnchors}{1{,}540{,}403}
+\newcommand{\TrDocs}{1{,}904}
+\newcommand{\TrParas}{112{,}458}
+\newcommand{\TrAnchors}{281{,}296}
+\newcommand{\AsDocs}{15{,}489}
+% Ablation (subset of 100, pipeline judge)
+\newcommand{\AblFull}{50}
+% Cost (ablation subset, per question)
+\newcommand{\CallsFull}{274}
+\newcommand{\TokFull}{562k}
+% TraCRQA-100 (PROVISIONAL, gold v2)
+\newcommand{\TrOurs}{49}
+\newcommand{\TrOursMulti}{66.7}
+\newcommand{\TrBestMulti}{48.5}

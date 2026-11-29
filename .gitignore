@@ -1,0 +1,39 @@
+# --- LaTeX build artifacts (Overleaf compiles the PDF itself) ---
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.synctex(busy)
+*.run.xml
+*-blx.bib
+*.bcf
+*.nav
+*.snm
+*.vrb
+build.log
+main.pdf
+
+# --- ACM template leftovers (not used by main.tex) ---
+main_template_original.tex
+main-sample-output.pdf
+sample.bib
+figures/duck.jpg
+
+# --- Internal working files (kept locally, not for co-authors) ---
+README.md
+FIGURE_PROMPTS.md
+scripts/
+data/
+
+# --- Editor / OS ---
+.DS_Store
+.vscode/
+*.swp
+*~
