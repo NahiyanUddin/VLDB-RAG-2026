@@ -3,15 +3,17 @@
 %  Ablation: agentic_rag_final/ablation/results_analysis/analyze_ablations.out (frozen analyze_ablations.py sha 9041de98; pipeline judge path)
 %  TraCRQA/ASQA: experiments/subsets/make_tables_all.log and make_tables_qwen.log (2026-11-29)
 %  PROVISIONAL: every TraCRQA macro changes after the author gold-review CSV is applied and all systems are re-scored.
-\newcommand{\sys}{\textsc{ScopeRAG}} % working name -- author to choose
+\newcommand{\sys}{\textsc{ScopeWalk-RAG}}
 % WildGraphBench multi-fact (191)
 \newcommand{\WgbN}{191}
 \newcommand{\WgbOurs}{101}
-\newcommand{\WgbOursAcc}{52.9}
+\newcommand{\WgbRunA}{52.9}
+\newcommand{\WgbRunB}{47.1}
+\newcommand{\WgbOursAcc}{50.0}% mean of two independent runs (52.9, 47.1)
 \newcommand{\WgbNaiveB}{47.6}
 \newcommand{\WgbMsLocalA}{46.6}
-\newcommand{\WgbDeltaNaive}{5.2}
-\newcommand{\WgbDeltaMsLocal}{6.3}
+\newcommand{\WgbDeltaNaive}{2.4}
+\newcommand{\WgbDeltaMsLocal}{3.4}
 % Corpus statistics (scoped catalogs)
 \newcommand{\WgbDocs}{3{,}823}
 \newcommand{\WgbParas}{568{,}642}
