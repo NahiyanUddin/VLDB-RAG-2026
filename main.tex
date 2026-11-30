@@ -14,6 +14,7 @@
 \renewcommand\vldbavailabilityurl{}
 
 \usepackage{booktabs}
+\usepackage{tabularx}
 \usepackage{multirow}
 \usepackage{xcolor}
 \usepackage{colortbl}
@@ -49,6 +50,15 @@ Questions over large document collections, such as statutes, standards, and regu
 \vldbtopmatter
 %%% VLDB block end %%%
 
+% Teaser: single-column float placed here so it lands at the top of page 1.
+\begin{figure}[t]
+  \centering
+  \IfFileExists{figures/teaser.pdf}{\includegraphics[width=\linewidth]{figures/teaser}}{\figplaceholder{5.2cm}{Figure 1 (teaser): one-shot RAG vs.\ graph RAG vs.\ \sys\ on the Virginia example. See FIGURE\_PROMPTS.md.}}
+  \caption{Answering a two-part statutory question. One-shot RAG retrieves a fixed number of chunks for the whole question and misses the second component. Graph RAG answers from extracted entity summaries that drop the qualifying conditions. \sys\ first resolves the definition, then binds the verified result into the dependent subquery. It extends each anchor to the full operative provision by relevance-gated traversal.}
+  \Description{Three-panel comparison of retrieval strategies on a two-part legal question.}
+  \label{fig:teaser}
+\end{figure}
+
 % ============================================================================
 \section{Introduction}
 % Part 1: task, application, target metric
@@ -71,7 +81,7 @@ Every step has an explicit bound: subquery count, one repair retrieval per subqu
 Comparing RAG systems fairly is itself non-trivial, and we treat the evaluation protocol as part of the contribution. Two confounders are common in published comparisons. The first is \emph{reader memorization}. A strong commercial reader answers many benchmark questions without retrieval: gpt-4o-mini answers 44\% of the WildGraphBench multi-fact questions closed-book, and gpt-4.1 answers 62\%, more than any RAG system reaches. Differences between retrieval methods are therefore masked by the reader's parametric knowledge. The second is \emph{context budget}: systems differ by an order of magnitude in how much text they pass to the reader. We therefore use the same open-weight reader for all systems, Qwen3-8B~\cite{qwen3}. It answers only 26\% closed-book but gains 25 points from retrieved context. We evaluate every baseline under three budget configurations (native, matched, and legacy) and report each at its best. We use intention-to-treat accounting and paired significance tests throughout.
 
 % Part 5: results
-On the 191 WildGraphBench multi-fact questions, whose corpus \sys\ indexes as \WgbAnchors\ anchors, \sys\ answers \WgbOursAcc\% correctly on average over two independent runs (\WgbRunA\% and \WgbRunB\%). That is \WgbDeltaNaive\ and \WgbDeltaMsLocal\ points more than the strongest baselines, Naive RAG and GraphRAG-Local (not significant), and 9--26 points more than the other six (significant, $p\le 0.02$). On TraCRQA-100, a new balanced benchmark over \TrDocs\ transportation and cybersecurity policy PDFs, \sys\ is best overall and raises multi-fact accuracy from \TrBestMulti\% to \TrOursMulti\%. On ASQA~\cite{asqa}, a single-hop control, it matches the strongest baselines.
+On the 191 WildGraphBench multi-fact questions, whose corpus \sys\ indexes as \WgbAnchors\ anchors, \sys\ answers \WgbOursAcc\% correctly on average over two independent runs (\WgbRunA\% and \WgbRunB\%). That is \WgbDeltaNaive\ and \WgbDeltaMsLocal\ points more than the strongest baselines, Naive RAG and GraphRAG-Local (not significant), and 9--26 points more than the other six (significant, $p\le 0.02$). On TraCRQA-100, a new balanced benchmark over \TrDocs\ transportation and cybersecurity policy PDFs, \sys\ raises multi-fact accuracy from \TrBestMulti\% to \TrOursMulti\% and has the highest synthesis statement F1. On ASQA~\cite{asqa}, a single-hop control, it matches the strongest baselines.
 
 \smallskip\noindent\textbf{Contributions.}
 \begin{itemize}
@@ -80,14 +90,6 @@ On the 191 WildGraphBench multi-fact questions, whose corpus \sys\ indexes as \W
 \item We contribute an evaluation protocol that controls reader memorization and context budget (Section~\ref{sec:setup}). We also contribute TraCRQA-100, a balanced, source-linked benchmark on transportation-cybersecurity policy documents (Section~\ref{sec:tracrqa}).
 \item We evaluate against eight baselines on three datasets. The evaluation includes a component ablation with a cost analysis, a reader study, and a negative result on reader fine-tuning (Section~\ref{sec:experiments}).
 \end{itemize}
-
-\begin{figure*}[t]
-  \centering
-  \IfFileExists{figures/teaser.pdf}{\includegraphics[width=0.78\textwidth]{figures/teaser}}{\figplaceholder{5.2cm}{Figure 1 (teaser): one-shot RAG vs.\ graph RAG vs.\ \sys\ on the Virginia example. See FIGURE\_PROMPTS.md.}}
-  \caption{Answering a two-part statutory question. One-shot RAG retrieves a fixed number of chunks for the whole question and misses the second component. Graph RAG answers from extracted entity summaries that drop the qualifying conditions. \sys\ first resolves the definition, then binds the verified result into the dependent subquery. It extends each anchor to the full operative provision by relevance-gated traversal.}
-  \Description{Three-panel comparison of retrieval strategies on a two-part legal question.}
-  \label{fig:teaser}
-\end{figure*}
 
 % ============================================================================
 \section{Problem Formulation}\label{sec:problem}
@@ -112,7 +114,7 @@ Two properties make this problem hard. First, \emph{evidence extent is unknown}:
 \begin{figure*}[t]
   \centering
   % TODO(author): replace with figures/architecture.pdf generated from FIGURE_PROMPTS.md (Figure 2)
-  \IfFileExists{figures/architecture.pdf}{\includegraphics[width=0.86\textwidth]{figures/architecture}}{\figplaceholder{6.0cm}{Figure 2 (architecture): offline scoped catalog (left) and online bounded query plan (right). See FIGURE\_PROMPTS.md.}}
+  \IfFileExists{figures/architecture.pdf}{\includegraphics[width=\textwidth]{figures/architecture}}{\figplaceholder{6.0cm}{Figure 2 (architecture): offline scoped catalog (left) and online bounded query plan (right). See FIGURE\_PROMPTS.md.}}
   \caption{Architecture of \sys. \emph{Offline}, the scoped catalog splits documents into units, indexes sentence and window anchors in jurisdiction- and source-level HNSW and BM25 shards, and records the scope tree. \emph{Online}, a question is decomposed into dependent subqueries. Each subquery is routed to scopes, retrieved by hybrid search and listwise reranking, and expanded by relevance-gated traversal. Its sub-answer is checked against the cited evidence, and only a supported answer may rewrite pending subqueries. The final answer is synthesized evidence-first, and every passage keeps its provenance.}
   \Description{Two-part system architecture: offline catalog construction and online query execution.}
   \label{fig:architecture}
@@ -163,7 +165,7 @@ The WildGraphBench catalog spans 11 collections with \WgbDocs\ documents, \WgbPa
 % ============================================================================
 \section{Query Execution}\label{sec:query}
 \subsection{Routing under Hard Constraints}
-Given a subquery and the scope tree, the router (an LLM prompted with a compact map of $\mathcal{T}$) selects the scopes to search. Hard constraints that are explicit in the original question are extracted deterministically and \emph{inherited} by every subquery. A selected scope that violates them is rejected, and evidence whose document lies outside the selected scopes raises a scope violation. Soft constraints only guide the router. A repair retrieval may widen a soft scope to the combined index, but it never widens a hard one.
+Given a subquery and the scope tree, the router (an LLM prompted with a compact map of $\mathcal{T}$) selects the scopes to search. Hard constraints that are explicit in the original question are extracted deterministically and \emph{inherited} by every subquery. A cited list or range of sections (e.g., ``\S\S~3552 and 3554'') constrains retrieval to every listed section, not only the first. A selected scope that violates them is rejected, and evidence whose document lies outside the selected scopes raises a scope violation. Soft constraints only guide the router. A repair retrieval may widen a soft scope to the combined index, but it never widens a hard one.
 
 \subsection{Hybrid Retrieval and Listwise Reranking}
 For each selected scope, \sys\ retrieves up to 16 dense and 16 lexical anchors. It collapses anchors to their parent units and fuses the two lists by reciprocal rank fusion~\cite{rrf} ($k{=}60$) into a pool of at most 32 units. Rank fusion favors units that are good on \emph{either} signal, but it cannot distinguish a unit that \emph{states} the requested fact from one that merely shares its topic. A single listwise LLM call therefore reranks the pool and keeps the top $k{=}8$ units as starting points. The pool is presented in a query-seeded random order to remove position bias, each unit as a 200-token snippet. The returned ranking is validated (a permutation of valid indices), and an invalid ranking falls back to the fusion order.
@@ -242,7 +244,7 @@ We answer four questions. \textbf{Q1:} Is \sys\ more accurate than strong RAG ba
 \paragraph{Datasets.}
 We use three datasets:
 \begin{itemize}
-\item \emph{WildGraphBench}~\cite{wildgraphbench}: all 191 multi-fact questions over 11 topic collections of Web reference pages (\WgbDocs\ documents). We use only the provided reference pages; no Wikipedia article and no gold data is indexed.
+\item \emph{WildGraphBench}~\cite{wildgraphbench}: all 191 multi-fact and all 667 single-fact questions over 12 topic collections of Web reference pages (\WgbDocs\ documents). We use only the provided reference pages; no Wikipedia article and no gold data is indexed.
 \item \emph{TraCRQA-100} (Section~\ref{sec:tracrqa}).
 \item \emph{ASQA}~\cite{asqa}: 100 seeded development questions over the shared annotated-evidence corpus (\AsDocs\ documents). ASQA contains ambiguous single-hop questions and serves as a control.
 \end{itemize}
@@ -258,14 +260,14 @@ All systems index the same corpora with the same embedding model. The flat basel
 
 \paragraph{Reader grounding.}
 The baselines differ in how strictly their answer prompt confines the reader to the retrieved context, and this changes what their accuracy measures. We keep every library's own answer prompt in both reader settings and record its grounding rule in Table~\ref{tab:grounding}. Under a \emph{strict} rule the reader may state only what the context says and must abstain otherwise. A \emph{soft} rule forbids fabrication but not the use of the reader's own knowledge. A \emph{permissive} rule explicitly invites general knowledge, and HippoRAG~2 and LinearRAG give no grounding rule at all. Without a strict rule, a correct answer can come from the reader's memory rather than from retrieval, so the score partly measures memorization and the answer may contain claims that no retrieved passage supports. \sys\ uses a strict rule.
-% TODO(after runs): add the prompt ablation -- ScopeWalk-RAG with GraphRAG-Local's permissive wording, and GraphRAG-Local with a strict rule (results_reader/_ms_local_strict_4omini, reread_soft_graphrag_local).
+The grounding rule matters in practice. With gpt-4o-mini as reader on the WildGraphBench multi-fact questions, GraphRAG-Local answers 104 of 191 questions with its permissive prompt but only 93 when the general-knowledge clause is replaced by a strict context-only rule (15 questions lost, 4 gained; McNemar $p{=}0.019$), which ties \sys\ under the same strict rule (93 of 191, final answer regenerated from the same evidence). Under its permissive prompt, GraphRAG-Local keeps more answers that the reader already knows without retrieval: it misses 18 questions that closed-book gpt-4o-mini answers correctly, against 24 with the strict rule. Giving \sys\ GraphRAG-Local's permissive wording does not change its accuracy (95 vs.\ 93; $p{=}0.84$). We keep the strict rule, because a permissive rule rewards answers that no retrieved passage supports.
 
 \begin{table*}[t]
 \centering
 \small
 \caption{Grounding rule in each method's native answer prompt (used unchanged in both reader settings). Quotations are verbatim excerpts.}
 \label{tab:grounding}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.6cm} l >{\raggedright\arraybackslash}p{6.6cm} >{\raggedright\arraybackslash}p{5.0cm}@{}}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.6cm} l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{5.6cm}@{}}
 \toprule
 Method & Rule & Answer-prompt instruction & What may happen \\
 \midrule
@@ -280,7 +282,7 @@ GraphRAG-Local & permissive & ``summarizing all information in the input data ta
 \midrule
 HippoRAG~2, LinearRAG & none & Reading-comprehension prompt: ``Conclude with `Answer:' to present a concise, definitive response.'' & Same as permissive; the prompt also pushes for a definitive answer instead of abstaining. \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{table*}
 
 \paragraph{Memorization-controlled split setting.}
@@ -300,6 +302,11 @@ Correctness is judged by gpt-5-mini~\cite{llmjudge} through the benchmarks' offi
 
 % ---------------- Q1
 \subsection{Q1: Multi-Fact Accuracy on WildGraphBench}
+\input{tables/main_results}
+
+\paragraph{Overview.}
+Table~\ref{tab:main} reports every system on all three datasets with both readers, together with each reader's closed-book accuracy. With the Qwen3-8B reader, \sys\ has the highest WildGraphBench multi-fact accuracy, the highest TraCRQA multi-fact accuracy and synthesis F1, and the highest ASQA D-R score. The gpt-4o-mini block shows why we do not use gpt-4o-mini as the reader for the main comparison: without any retrieval it already answers 54.4\% of the WildGraphBench single-fact and 45.5\% of the multi-fact questions, and on multi-fact questions it ties \sys\ and beats four of the eight baselines. Qwen3-8B answers 34.2\% and 27.2\% closed-book, so its accuracy differences reflect retrieval. On TraCRQA, closed-book multi-fact accuracy is at most 6.1\% for every reader.
+
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{figures/wgb_main}
@@ -312,24 +319,24 @@ Correctness is judged by gpt-5-mini~\cite{llmjudge} through the benchmarks' offi
 \caption{WildGraphBench multi-fact accuracy (191 questions, \%). \sys\ is the mean of two independent runs. $\Delta$ is the paired difference of each baseline from that mean in points, with a 95\% bootstrap interval and a paired sign-flip permutation $p$. Each baseline is shown at its best budget configuration.}
 \label{tab:wgb}
 \small
-\setlength{\tabcolsep}{2pt}
-\begin{tabular}{lcrrc}
+\setlength{\tabcolsep}{1pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lcrrcr@{}}
 \toprule
-System & Cfg. & Acc.\,$\uparrow$ & $\Delta$ [95\% CI] & $p$ \\
+System & Cfg. & Acc.\,$\uparrow$ & $\Delta$ & 95\% CI & $p$ \\
 \midrule
-\rowcolor{oursrow}\sys\ (mean) & & \textbf{50.0} & -- & -- \\
-\quad run 1 & & 52.9 & & \\
-\quad run 2 & & 47.1 & & \\
-Naive RAG & matched & 47.6 & $-2.4$ [$-9.7$, $+5.0$] & 0.572 \\
-GraphRAG-Local & native & 46.6 & $-3.4$ [$-11.0$, $+4.2$] & 0.424 \\
-HippoRAG 2 & matched & 41.4 & $-8.6$ [$-15.4$, $-1.8$] & 0.020 \\
-BM25 & matched & 38.7 & $-11.3$ [$-18.6$, $-3.9$] & 0.004 \\
-LinearRAG & matched & 38.2 & $-11.8$ [$-19.6$, $-3.9$] & 0.004 \\
-LightRAG & native & 31.9 & $-18.1$ [$-25.7$, $-10.5$] & $<$0.001 \\
-GraphRAG-Global & native & 27.7 & $-22.3$ [$-29.8$, $-14.7$] & $<$0.001 \\
-Fast-GraphRAG & native & 24.1 & $-25.9$ [$-33.2$, $-18.6$] & $<$0.001 \\
+\rowcolor{oursrow}\sys\ (mean) & & \textbf{50.00} & -- & -- & -- \\
+\quad run 1 & & 52.88 & & & \\
+\quad run 2 & & 47.12 & & & \\
+Naive RAG & matched & 47.64 & $-$2.36 & [$-$9.69, $+$4.97] & 0.572 \\
+GraphRAG-Local & native & 46.60 & $-$3.40 & [$-$10.99, $+$4.19] & 0.424 \\
+HippoRAG 2 & matched & 41.36 & $-$8.64 & [$-$15.45, $-$1.83] & 0.020 \\
+BM25 & matched & 38.74 & $-$11.26 & [$-$18.59, $-$3.93] & 0.004 \\
+LinearRAG & matched & 38.22 & $-$11.78 & [$-$19.63, $-$3.93] & 0.004 \\
+LightRAG & native & 31.94 & $-$18.06 & [$-$25.65, $-$10.47] & $<$0.001 \\
+GraphRAG-Global & native & 27.75 & $-$22.25 & [$-$29.84, $-$14.66] & $<$0.001 \\
+Fast-GraphRAG & native & 24.08 & $-$25.92 & [$-$33.25, $-$18.59] & $<$0.001 \\
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
 
 Table~\ref{tab:wgb} and Figure~\ref{fig:wgb} show that \sys\ is the most accurate system, with \WgbOursAcc\% averaged over two independent runs. Against the two strongest baselines, Naive RAG in the matched configuration and GraphRAG-Local in the native configuration, the advantage is 2.4 and 3.4 points, and these intervals include zero. Against the other six systems in every configuration, and against Naive RAG and GraphRAG-Local in their other configurations, the advantage is significant ($p\le 0.032$).
@@ -345,26 +352,6 @@ Three further observations stand out:
 
 % ---------------- Q2
 \subsection{Q2: Target Domain and Single-Hop Control}
-\begin{table}[t]
-\caption{TraCRQA-100 with the Qwen3-8B reader (\%; 34 single-fact, 33 multi-fact, 33 synthesis questions). Overall is the binary accuracy over all 100 questions; Syn.\ F1 is the statement-level F1 on synthesis questions. \textcolor{red}{Provisional: pending the author's review of the reference answers.}}
-\label{tab:tracr}
-\small
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{lrrrr}
-\toprule
-System & Overall\,$\uparrow$ & Single\,$\uparrow$ & Multi\,$\uparrow$ & Syn.\ F1\,$\uparrow$ \\
-\midrule
-\rowcolor{oursrow}\sys & \textbf{49.0} & 79.4 & \textbf{66.7} & 43.2 \\
-LightRAG & 47.0 & \textbf{91.2} & 48.5 & \textbf{43.3} \\
-Naive RAG & 42.0 & 79.4 & 45.5 & 41.0 \\
-BM25 & 42.0 & 88.2 & 36.4 & 39.4 \\
-HippoRAG 2 & 28.0 & 70.6 & 12.1 & 28.9 \\
-GraphRAG-Local & 25.0 & 55.9 & 18.2 & 27.0 \\
-LinearRAG & 25.0 & 58.8 & 15.2 & 22.3 \\
-Fast-GraphRAG & 12.0 & 29.4 & 6.1 & 11.7 \\
-\bottomrule
-\end{tabular}
-\end{table}
 
 \begin{figure}[t]
   \centering
@@ -375,7 +362,7 @@ Fast-GraphRAG & 12.0 & 29.4 & 6.1 & 11.7 \\
 \end{figure}
 
 \paragraph{TraCRQA-100.}
-Table~\ref{tab:tracr} and Figure~\ref{fig:tracr} show that \sys\ has the highest overall accuracy. The advantage is concentrated where the design targets it: on multi-fact questions \sys\ answers 66.7\%, against 48.5\% for the best baseline. The multi-fact gain over BM25 is significant ($p{=}0.006$). Over LightRAG and Naive RAG it is not significant at this sample size (33 questions; $p{=}0.18$ and $0.09$). On single-fact lookups, lexical and LightRAG retrieval are stronger. These questions name the exact provision, so one retrieval suffices, and decomposition adds no benefit. Strict synthesis correctness is zero for all systems. On statement F1, \sys\ is level with the best baselines. Section-wide synthesis remains open for all methods.
+Table~\ref{tab:main} and Figure~\ref{fig:tracr} show that the advantage of \sys\ is concentrated where the design targets it: on multi-fact questions it answers \TrOursMulti\%, against \TrBestMulti\% for the best baseline (LightRAG). The multi-fact gain is significant over BM25 ($p{=}0.021$) and over the graph-based systems other than LightRAG ($p\le0.008$); over LightRAG and Naive RAG it is not significant at this sample size (33 questions; $p{=}0.55$ and $0.18$). On single-fact lookups, \sys\ answers 85.3\%, level with LightRAG (91.2\%) and BM25 (88.2\%; $p\ge0.73$) and significantly above GraphRAG-Local, LinearRAG, and Fast-GraphRAG ($p\le0.035$). These questions name the exact provision, so one retrieval suffices and decomposition adds little; the five remaining misses are answers that add a neighbouring condition (2), a parallel provision (1), and gate rejections of the only candidates (2). Strict synthesis correctness is zero for all systems. On statement F1, \sys\ (45.2) is level with LightRAG (44.4) and Naive RAG (41.6). Section-wide synthesis remains open for all methods.
 
 \paragraph{ASQA control.}
 On ASQA, \sys\ has the highest DR score: 38.8, against 37.7 for Naive RAG, 36.6 for GraphRAG-Local, and 36.0 for LightRAG. Its leads on ROUGE-L, STR-EM, and QA-F1 over these three are not significant, except QA-F1 over LightRAG ($+5.9$, $p{=}0.04$). \sys\ is significantly better than BM25, Fast-GraphRAG, LinearRAG, and HippoRAG~2 on STR-EM and QA-F1 ($p\le0.003$). Most ASQA questions need one retrieval, so this result shows that decomposition and verification \emph{cost no accuracy} when multi-hop reasoning is not required. GraphRAG-Local scores higher on STR-EM, partly because its answers are about twice as long (223 vs.\ 101 words), and STR-EM rewards covering alternative answers.
@@ -395,7 +382,7 @@ On ASQA, \sys\ has the highest DR score: 38.8, against 37.7 for Naive RAG, 36.6 
 \label{tab:ablation}
 \small
 \setlength{\tabcolsep}{3.5pt}
-\begin{tabular}{lrrrr}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
 \toprule
 Variant & Correct\,$\uparrow$ & $\Delta$ & Calls & Tokens \\
 \midrule
@@ -406,7 +393,7 @@ w/o traversal ($L{=}0$) & 44 & $-6$ & 45 & 38k \\
 w/o support check & 47 & $-3$ & 253 & 507k \\
 w/o evidence-first synthesis & 47 & $-3$ & 269 & 582k \\
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
 
 We remove one component at a time on a seeded, domain-stratified 100-question subset (Table~\ref{tab:ablation}, Figure~\ref{fig:ablation}). Every removal lowers accuracy, and the ordering matches the design rationale:
@@ -425,23 +412,23 @@ Figure~\ref{fig:ablation}(b) exposes the main trade-off. Traversal accounts for 
 \label{tab:cost}
 \small
 \setlength{\tabcolsep}{3pt}
-\begin{tabular}{lrrrrr}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrrr@{}}
 \toprule
  & \multicolumn{2}{c}{Offline} & \multicolumn{2}{c}{Query (per question)} & \\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}
 System & Build (h) & Size (GB) & LLM calls & Latency (s) & Acc.\,$\uparrow$ \\
 \midrule
-\rowcolor{oursrow}\sys & \textbf{0 LLM} & 13.0 & 278 & 248 & \textbf{52.9} \\
-Naive RAG & {\footnotesize emb.\ only} & 0.5 & 1.8 & 66 & 47.6 \\
-GraphRAG-Local & 33.2 & 18.4 & 1.0 & 23 & 46.6 \\
-HippoRAG 2 & 23.5 & 11.1 & 1.0 & 7 & 41.4 \\
-BM25 & 0.0 & 0.3 & 1.8 & 63 & 38.7 \\
-LinearRAG & 8.1 & 6.2 & 1.0 & 9 & 38.2 \\
-LightRAG & 91.0 & 10.0 & 1.8 & 21 & 31.9 \\
-GraphRAG-Global & 33.2 & 18.4 & 182 & 150 & 27.7 \\
-Fast-GraphRAG & 7.3 & 2.0 & 2.0 & 6 & 24.1 \\
+\rowcolor{oursrow}\sys & \textbf{0 LLM} & 13.0 & 278 & 248 & \textbf{52.88} \\
+Naive RAG & {\footnotesize emb.\ only} & 0.5 & 1.8 & 66 & 47.64 \\
+GraphRAG-Local & 33.2 & 18.4 & 1.0 & 23 & 46.60 \\
+HippoRAG 2 & 23.5 & 11.1 & 1.0 & 7 & 41.36 \\
+BM25 & 0.0 & 0.3 & 1.8 & 63 & 38.74 \\
+LinearRAG & 8.1 & 6.2 & 1.0 & 9 & 38.22 \\
+LightRAG & 91.0 & 10.0 & 1.8 & 21 & 31.94 \\
+GraphRAG-Global & 33.2 & 18.4 & 182 & 150 & 27.75 \\
+Fast-GraphRAG & 7.3 & 2.0 & 2.0 & 6 & 24.08 \\
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
 
 \paragraph{Offline versus online cost.}

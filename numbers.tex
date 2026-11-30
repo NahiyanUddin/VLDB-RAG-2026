@@ -2,7 +2,7 @@
 %  WGB main: VLDB_2026_Manuscript/data/wgb_arms.json (export_wgb.py; score_resumable gpt-5-mini judge path; paired bootstrap 10k seed 0; exact McNemar)
 %  Ablation: agentic_rag_final/ablation/results_analysis/analyze_ablations.out (frozen analyze_ablations.py sha 9041de98; pipeline judge path)
 %  TraCRQA/ASQA: experiments/subsets/make_tables_all.log and make_tables_qwen.log (2026-11-29)
-%  PROVISIONAL: every TraCRQA macro changes after the author gold-review CSV is applied and all systems are re-scored.
+%  TraCRQA macros use the gold v3 candidate references (author review pending).
 \newcommand{\sys}{\textsc{ScopeWalk-RAG}}
 % WildGraphBench multi-fact (191)
 \newcommand{\WgbN}{191}
@@ -27,7 +27,7 @@
 % Cost (ablation subset, per question)
 \newcommand{\CallsFull}{274}
 \newcommand{\TokFull}{562k}
-% TraCRQA-100 (PROVISIONAL, gold v2)
-\newcommand{\TrOurs}{49}
-\newcommand{\TrOursMulti}{66.7}
+% TraCRQA-100 (gold v3 candidate; experiments/subsets/results_gold_v3, Qwen3-8B reader; best baseline multi-fact = LightRAG)
+\newcommand{\TrOurs}{46}
+\newcommand{\TrOursMulti}{57.6}
 \newcommand{\TrBestMulti}{48.5}
