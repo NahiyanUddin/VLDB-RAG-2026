@@ -256,8 +256,35 @@ We compare eight systems:
 \end{itemize}
 All systems index the same corpora with the same embedding model. The flat baselines use the same answer-coverage instructions as \sys, which makes them stronger than a bare prompt.
 
+\paragraph{Reader grounding.}
+The baselines differ in how strictly their answer prompt confines the reader to the retrieved context, and this changes what their accuracy measures. We keep every library's own answer prompt in both reader settings and record its grounding rule in Table~\ref{tab:grounding}. Under a \emph{strict} rule the reader may state only what the context says and must abstain otherwise. A \emph{soft} rule forbids fabrication but not the use of the reader's own knowledge. A \emph{permissive} rule explicitly invites general knowledge, and HippoRAG~2 and LinearRAG give no grounding rule at all. Without a strict rule, a correct answer can come from the reader's memory rather than from retrieval, so the score partly measures memorization and the answer may contain claims that no retrieved passage supports. \sys\ uses a strict rule.
+% TODO(after runs): add the prompt ablation -- ScopeWalk-RAG with GraphRAG-Local's permissive wording, and GraphRAG-Local with a strict rule (results_reader/_ms_local_strict_4omini, reread_soft_graphrag_local).
+
+\begin{table*}[t]
+\centering
+\small
+\caption{Grounding rule in each method's native answer prompt (used unchanged in both reader settings). Quotations are verbatim excerpts.}
+\label{tab:grounding}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.6cm} l >{\raggedright\arraybackslash}p{6.6cm} >{\raggedright\arraybackslash}p{5.0cm}@{}}
+\toprule
+Method & Rule & Answer-prompt instruction & What may happen \\
+\midrule
+\sys & strict & ``Answer using the retrieved context as the evidence source. If the retrieved context does not contain the answer, say: `The provided context does not contain the answer.'\,'' & Abstains when retrieval misses the fact, even if the reader knows it. \\
+Naive RAG, BM25 & strict & ``Answer \ldots\ using ONLY facts directly stated in the supplied evidence \ldots\ Do not infer \ldots\ from general knowledge.'' & Same as above. \\
+LightRAG & strict & ``answer user queries accurately by ONLY using the information within the provided Context \ldots\ DO NOT invent, assume, or infer any information not explicitly stated.'' & Same as above. \\
+\midrule
+GraphRAG-Global & soft & ``If you don't know the answer \ldots\ just say so. Do not make anything up.'' (general knowledge disabled by default) & Gaps may be filled from memory. \\
+Fast-GraphRAG & soft & ``If the response cannot be inferred from the input data, just say no relevant information was found. Do not make anything up.'' & Gaps may be filled from memory. \\
+\midrule
+GraphRAG-Local & permissive & ``summarizing all information in the input data tables \ldots, and incorporating any relevant general knowledge.'' & Correct answers without retrieved support; unsupported claims; accuracy inflated on memorized questions. \\
+\midrule
+HippoRAG~2, LinearRAG & none & Reading-comprehension prompt: ``Conclude with `Answer:' to present a concise, definitive response.'' & Same as permissive; the prompt also pushes for a definitive answer instead of abstaining. \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
 \paragraph{Memorization-controlled split setting.}
-All retrieval-side LLM work (indexing and extraction for the graph systems; decomposition, routing, reranking, gating, and rewriting for \sys) uses gpt-4o-mini. \emph{Every answer-producing call of every system} uses the same open-weight reader, Qwen3-8B~\cite{qwen3}, served with vLLM~\cite{vllm} in fp16 with a 32k-token context, temperature~0, and thinking disabled. We chose this reader by measurement. Closed-book, it answers 26\% of the WildGraphBench multi-fact questions, compared with 44\% for gpt-4o-mini and 62\% for gpt-4.1. With \sys's retrieved context it reaches 51\%. A low closed-book score means that accuracy differences between systems reflect retrieval rather than the reader's memory.
+All retrieval-side LLM work (indexing and extraction for the graph systems; decomposition, routing, reranking, gating, and rewriting for \sys) uses gpt-4o-mini. \emph{Every answer-producing call of every system} uses the same open-weight reader, Qwen3-8B~\cite{qwen3}, served with vLLM~\cite{vllm} in fp16 with a 32k-token context, temperature~0, and thinking disabled. We chose this reader by measurement. Closed-book, it answers 27\% of the WildGraphBench multi-fact questions, compared with 46\% for gpt-4o-mini and 63\% for gpt-4.1. With \sys's retrieved context it reaches 51\%. A low closed-book score means that accuracy differences between systems reflect retrieval rather than the reader's memory. gpt-4o-mini is a poor reader for this purpose. Without any retrieval it answers 54\% of the WildGraphBench single-fact questions, and on multi-fact questions it ties \sys\ run end to end with gpt-4o-mini (87 of 191 each) and outscores four of the eight baselines in that setting. We still report the all-gpt-4o-mini setting for completeness.
 
 \paragraph{Budget configurations.}
 Systems differ widely in how much context they give the reader, so we run every baseline under three configurations:
