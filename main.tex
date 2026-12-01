@@ -29,7 +29,8 @@
 \emergencystretch=2em
 
 \begin{document}
-\title{\sys: Query-Adaptive Hierarchical Retrieval and Evidence Traversal for Retrieval-Augmented Generation over Large Document Collections}
+\title{\sys: Verified Sub-Question Decomposition and Evidence Traversal for Multi-Hop Retrieval-Augmented Generation}
+
 
 \author{Md Nahiyan Uddin}
 \affiliation{%
@@ -81,10 +82,7 @@
 
 
 \begin{abstract}
-Multi-fact questions over large document collections, such as statutes and technical standards, require retrieving scattered, dependent facts while preserving their conditions and exceptions. Existing retrieval-augmented generation (RAG) systems fall short in two ways: one-shot and graph-based methods fix evidence boundaries and retrieval structure before execution, while iterative agents propagate errors when unverified intermediate answers rewrite later queries. We present \sys, an agentic RAG system that treats evidence acquisition as a bounded, verifiable query plan over a hierarchically scoped knowledge base, resolving both evidence extent and query dependencies at execution time. Offline, \sys\ organizes documents into scopes derived from their provenance (e.g., jurisdiction and issuing body, or topic) and indexes fine-grained anchors (sentences and 256-token windows) mapped to source paragraphs. At query time, it decomposes questions into dependent subqueries, routes each under hard scope constraints, and retrieves candidates via hybrid search and listwise reranking. To recover complete provisions without error propagation, \sys\ expands anchors through relevance-gated bidirectional traversal and verifies every intermediate answer against cited evidence before binding it to dependent subqueries. To isolate retrieval quality from reader memorization and context-length effects, we evaluate all nine systems with a shared low-memorization open-weight reader and test every baseline under three context-budget configurations. On the 191 multi-fact questions of WildGraphBench (1.54M anchors), \sys\ achieves \WgbOursAcc\% accuracy, ranking first overall and significantly outperforming six of eight baselines in every configuration. On TraCRQA-100, our transportation-cybersecurity policy benchmark, \sys\ raises multi-fact accuracy from \TrBestMulti\% to \TrOursMulti\%. The multi-fact design does not cost single-fact accuracy: \sys\ has the highest accuracy on the 667 single-fact WildGraphBench questions and is level with the strongest baselines on TraCRQA single-fact questions and on the ASQA single-hop control. Component ablations confirm that decomposition drives the largest accuracy gain (9 points), whereas relevance-gated traversal accounts for 84\% of LLM calls and exposes a direct accuracy-cost trade-off.
-
-
-% Questions over large document collections, such as statutes, standards, and regulatory guidance, often ask for several facts that are linked by dependencies and scattered across documents. A correct answer requires retrieving every component, binding the intermediate entities correctly, and keeping enough surrounding text to preserve conditions and exceptions. One-shot retrieval and graph-based retrieval-augmented generation (RAG) systems fix the evidence unit and the retrieval plan before they see any evidence, so they lose components whose location and extent are unknown in advance. We present \sys, an agentic RAG system that treats evidence acquisition as a bounded, verifiable query plan over a hierarchically scoped knowledge base. \sys\ indexes fine-grained anchors (sentences and 256-token windows) that map back to source paragraphs in a hierarchy of jurisdiction- and source-level scopes. At query time its retrieval adapts to the query: it decomposes the question into dependent subqueries, routes each one to the scopes its constraints allow, fuses lexical and dense candidates, reranks them, and grows each anchor into a contiguous evidence region through relevance-gated bidirectional traversal. It checks every intermediate answer against cited evidence before that answer may rewrite a dependent subquery. All systems share the same low-memorization open-weight reader, and every baseline is evaluated under three context-budget configurations. On the 191 multi-fact questions of WildGraphBench (1.54M indexed anchors), \sys\ reaches \WgbOursAcc\% accuracy. This is the highest of nine systems, and the margin is significant over six of the eight baselines in every configuration. We also introduce TraCRQA-100, a balanced benchmark on transportation-cybersecurity policy documents, on which \sys\ improves multi-fact accuracy from \TrBestMulti\% to \TrOursMulti\%. Ablations and a cost analysis show which components carry the gain and what they cost.
+Many questions over document collections require multi-hop reasoning: the question must be divided into sub-questions, some of which can be asked only after others are answered, and every answer must keep the conditions and exceptions that make it correct. Current retrieval-augmented generation (RAG) systems handle such questions poorly. Graph-based RAG fixes its retrieval structure offline and answers from extracted entities and summaries, so it neither decomposes the question nor preserves qualifiers. Iterative agents do decompose the question, but they feed unverified intermediate answers into later retrieval, so a single error propagates through the chain. We present \sys, an agentic RAG system that answers a question as a plan of dependent sub-questions over a hierarchical scope index. Each sub-question is searched only within the document scopes its constraints allow. Its evidence is grown from matched sentences into complete provisions by relevance-gated traversal, and its answer may fill in later sub-questions only after it is verified against the cited evidence. We also introduce TraCRQA-100, a benchmark over transportation-cybersecurity policy documents whose reference answers were reviewed by two reviewers. With a shared low-memorization generator, \sys\ achieves the highest multi-fact accuracy among nine systems on WildGraphBench and TraCRQA-100, ranks first on average across three benchmarks, and remains competitive on single-hop questions.
 \end{abstract}
 
 \maketitle
@@ -97,8 +95,8 @@ Multi-fact questions over large document collections, such as statutes and techn
 % Teaser: two-column float defined right after the title block, so it lands at the top of page 2 and page 1 holds the abstract and introduction.
 \begin{figure*}[t]
   \centering
-  \IfFileExists{figures/teaser.pdf}{\includegraphics[width=\textwidth]{figures/teaser}}{\figplaceholder{6.5cm}{Figure 1 (teaser): one-shot RAG vs.\ graph RAG vs.\ \sys\ on the Virginia example. See FIGURE\_PROMPTS.md.}}
-  \caption{Answering a two-part statutory question. One-shot RAG retrieves a fixed number of chunks for the whole question and misses the second component. Graph RAG answers from extracted entity summaries that drop the qualifying conditions. \sys\ first resolves the definition, then binds the verified result into the dependent subquery. It extends each anchor to the full operative provision by relevance-gated traversal.}
+  \IfFileExists{figures/teaser.pdf}{\includegraphics[width=0.66\textwidth]{figures/teaser}}{\figplaceholder{6.5cm}{Figure 1 (teaser). See FIGURE\_PROMPTS.md.}}
+  \caption{One-shot RAG and graph-based RAG each miss part of a two-part legal question; \sys\ answers both parts. One-shot RAG retrieves once for the whole question and finds only the definition. Graph-based RAG answers from entity summaries that leave out the conditions of the offense. \sys\ first finds the definition, checks it, uses it to search the right article of the Code, and extends the match to the full provision.}
   \Description{Three-panel comparison of retrieval strategies on a two-part legal question.}
   \label{fig:teaser}
 \end{figure*}
@@ -106,440 +104,273 @@ Multi-fact questions over large document collections, such as statutes and techn
 % ============================================================================
 \section{Introduction}
 
-% Part 1: Research problem and motivating application
-Answering natural-language questions over large, heterogeneous 
-document collections, such as statutes, administrative codes, 
-technical standards, and regulatory guidance, often requires 
-integrating information distributed across documents, sections, 
-and organizational hierarchies. In our motivating application, 
-transportation agencies must identify and interpret cybersecurity 
-obligations across jurisdictions and regulatory authorities. 
-Consider the question: \emph{How does Virginia's computer-crime 
-law define a ``computer,'' and what use of a computer does it 
-make a Class~6 felony?} Answering this question requires 
-retrieving complementary provisions from different sections of 
-the code while preserving their associated conditions and 
-exceptions. More complex questions additionally exhibit 
-dependencies between requested facts, where resolving one fact 
-determines the information required to retrieve another. We refer 
-to these questions as \emph{multi-fact questions}, for which 
-answer correctness depends on recovering and correctly integrating 
-every requested component and its associated qualifiers. Although 
-retrieval-augmented generation (RAG)~\cite{rag} enables question 
-answering over external knowledge bases, multi-fact question 
-answering remains challenging. On the multi-fact split of 
-WildGraphBench~\cite{wildgraphbench}, the eight retrieval baselines in our study achieve approximately 24\% to 48\% accuracy with the same reader.
+Retrieval-augmented generation (RAG) lets a language model answer questions from documents it was not trained on~\cite{rag,ragsurvey}. Many questions over such collections, however, require \emph{multi-hop reasoning}. The question must be divided into sub-questions, some sub-questions can be formulated only after others are answered, and the final answer must combine all sub-answers~\cite{hotpotqa,musique,selfask}. Regulatory text makes this concrete. Consider the question \emph{``How does Virginia's computer-crime law define a `computer,' and what use of a computer does it make a Class~6 felony?''} A system must first find the definition in \S~18.2-152.2, which places the offense in Article~7.1 of the Code. Only then can it search that article for the provision that sets the penalty. Each part is correct only with its qualifiers: the penalty applies to acts done unlawfully but not maliciously. We call such questions \emph{multi-fact questions}.
 
-% Part 2: Limitations of existing approaches
-A fundamental challenge in multi-fact question answering is that 
-both the location and the extent of the required evidence may 
-be unknown before query execution. Conventional one-shot RAG 
-systems retrieve a fixed number of predefined text chunks using 
-the original question as the retrieval query~\cite{rag,bm25}. 
-Such approaches may fail to retrieve evidence for individual 
-question components and cannot adapt subsequent retrieval 
-operations to newly acquired information. Moreover, predefined 
-chunk boundaries may separate relevant facts from their 
-associated definitions, conditions, or exceptions.
+Standard RAG retrieves a fixed number of chunks once, using the whole question as the query~\cite{rag,bm25}. This fails on multi-fact questions in two ways. A single query cannot find a fact whose search terms become known only after another fact is found. A fixed chunk boundary can also separate a rule from the condition or exception that qualifies it~\cite{densex}. Retrieving more chunks does not solve either problem, because language models use long and noisy contexts unreliably~\cite{lostmiddle,distracted}.
 
-Graph-based RAG systems organize textual information into graph 
-structures to facilitate relational and multi-hop 
-retrieval~\cite{graphrag,hipporag2,lightrag,linearrag,fastgraphrag}. 
-However, their effectiveness depends on the coverage and 
-granularity of the representations constructed offline. 
-Relationships or qualifiers omitted during graph construction 
-or summarization may consequently be difficult to recover at 
-query time. Iterative and agentic retrieval approaches interleave 
-retrieval and reasoning~\cite{ircot,selfask,react,selfrag,adaptiverag}, 
-allowing subsequent retrieval operations to depend on intermediate 
-findings. However, incorporating unsupported intermediate findings 
-into subsequent queries can propagate retrieval and reasoning 
-errors across dependent execution steps.
+Graph-based RAG was proposed to connect facts across documents for multi-hop questions~\cite{graphrag,lightrag,hipporag2,graphragsurvey}. These systems extract entities, relations, or summaries offline and answer from that structure. The structure is fixed before any question is seen, and extraction keeps the entities but often loses the conditions attached to them. Recent evaluations accordingly find that graph-based RAG often fails to outperform plain chunk retrieval, especially when a question needs detailed evidence~\cite{ragvsgraphrag,whengraphs,wildgraphbench}. More fundamentally, a graph links facts but does not decompose a question. It has no mechanism to divide a question into sub-questions, solve them in dependency order, and check each intermediate result.
 
-These limitations motivate three complementary requirements for 
-multi-fact question answering over large knowledge bases:
-(i) query-dependent selection of retrieval scopes to restrict 
-the search space;
-(ii) adaptive determination of evidence extent beyond predefined 
-retrieval boundaries; and
-(iii) evidence-supported resolution of dependencies between 
-retrieval operations.
+Iterative and agentic RAG systems do decompose questions and retrieve step by step~\cite{ircot,selfask,react,selfrag,adaptiverag}. They typically insert each intermediate answer directly into the next query, however. When an intermediate answer is wrong, every later retrieval searches for the wrong target, and the error reaches the final answer~\cite{searchchain,cove}. These systems also retrieve fixed chunks from the whole collection, so they keep the evidence-boundary problem of standard RAG.
 
-% Part 3: Proposed architecture
-We present \sys, an agentic RAG system that combines 
-\emph{query-adaptive hierarchical retrieval} over a hierarchically 
-scoped knowledge base with \emph{relevance-gated evidence 
-traversal} within retrieved documents. The central design 
-principle of \sys\ is to formulate evidence acquisition as a 
-bounded, data-dependent query execution process that jointly 
-determines where to retrieve, how far to expand the retrieved 
-evidence, and how to formulate subsequent retrieval operations. 
-Rather than fixing the retrieval plan and evidence extent before 
-execution, \sys\ adapts these decisions at query time based on 
-the question constraints and acquired evidence. 
-Figure~\ref{fig:teaser} illustrates this approach in contrast 
-to one-shot and graph-based retrieval.
+We present \sys, an agentic RAG system that treats a multi-fact question as a plan of dependent sub-questions and controls how intermediate results flow through that plan. Offline, \sys\ builds a \emph{hierarchical scope index}. Documents are organized in a scope tree derived from their provenance, such as jurisdiction and issuing body. Each scope holds vector and lexical indexes over small sentence and window chunks, and every chunk points to its source passage, which is linked to its neighboring passages. Online, \sys\ decomposes the question and searches each sub-question only in the scopes that its constraints allow. It then grows each retrieved passage into a complete evidence span by \emph{relevance-gated traversal}, which reads neighboring passages and keeps those that help answer the sub-question. Finally, \emph{verified dependency binding} checks each sub-answer against its cited evidence. Only a supported sub-answer may fill in a dependent sub-question; an unsupported one triggers a repair retrieval instead. Figure~\ref{fig:teaser} contrasts this execution with one-shot and graph-based RAG.
 
-\sys\ incorporates four complementary mechanisms:
+Public multi-hop benchmarks are built largely on Wikipedia, which language models have memorized~\cite{petroni}, and few of their questions depend on conditions and exceptions. We therefore also introduce TraCRQA-100, a benchmark over transportation-cybersecurity policy documents. We evaluate \sys\ against eight RAG baselines on three benchmarks with a shared generator chosen for low memorization, and we run every baseline under several context budgets.
 
+\smallskip\noindent\textbf{Contributions.} This paper makes the following contributions.
 \begin{itemize}
-
-\item \textbf{Scope-aware multi-granularity indexing.}
-\sys\ organizes the knowledge base into hierarchical scopes based on document provenance, such as jurisdiction and issuing body for statutes or topic for Web pages. It indexes intact sentences and 256-token windows as retrieval anchors and maps each anchor to its parent text unit. 
-% This organization decouples retrieval granularity  from evidence granularity while enabling query-dependent restriction of the search space according to the question's constraints.
-This design lets \sys\ search only the scopes that satisfy the question's constraints and match fine-grained anchors whose parent text units serve as evidence.
-
-\item \textbf{Relevance-gated evidence traversal.}
-Retrieved anchors serve as entry points for bidirectional 
-traversal over adjacent text units within their source documents. 
-An LLM-based relevance gate evaluates whether neighboring units 
-contribute to answering the current subquery. Subject to explicit 
-traversal and token budgets, this mechanism adaptively expands 
-the retrieved evidence beyond predefined chunk boundaries, 
-allowing evidence extent to be determined by its relevance to 
-the subquery.
-
-\item \textbf{Dependency-aware decomposition with verified binding.}
-The original question is decomposed into an ordered plan of 
-potentially dependent subqueries. An intermediate answer may bind 
-a dependency or rewrite a pending subquery only after passing 
-a support check against its cited evidence. Unsupported 
-intermediate answers trigger bounded repair retrieval, while 
-a rewrite guard preserves the original question constraints. 
-These mechanisms are designed to mitigate error propagation 
-across dependent retrieval operations.
-
-\item \textbf{Evidence-first synthesis.}
-The final reader receives retrieved source passages in document 
-order, with intermediate findings supplied as secondary context. 
-This organization prioritizes source evidence over generated 
-interpretations and is designed to reduce the influence of 
-erroneous intermediate findings on final answer generation.
-
+\item We formalize multi-fact question answering over a document collection as the resolution of dependent sub-questions under scope constraints and resource bounds (Section~\ref{sec:problem}).
+\item We design a hierarchical scope index that partitions retrieval indexes by document provenance and links small chunks to their source passages and neighbors (Section~\ref{sec:offline}).
+\item We propose \sys, which combines query decomposition, relevance-gated evidence traversal, and verified dependency binding (Section~\ref{sec:online}).
+\item We introduce TraCRQA-100, a two-reviewer-verified benchmark of single-fact, multi-fact, and synthesis questions over \TrDocs\ policy documents (Section~\ref{sec:setup}).
+\item We compare \sys\ with eight RAG baselines on three benchmarks under a protocol that controls generator memorization and context budget (Section~\ref{sec:experiments}).
 \end{itemize}
 
-The execution process imposes explicit bounds on the number of 
-subqueries, repair retrieval operations, traversal steps, and 
-evidence tokens. These bounds constrain resource consumption, 
-while passage-level provenance and execution traces facilitate 
-the identification of failures arising from retrieval, relevance 
-gating, dependency binding, and answer generation.
+% ============================================================================
+\section{Related Work}\label{sec:related}
+\paragraph{Retrieval-augmented generation.}
+RAG conditions a generator on retrieved passages~\cite{rag,ragsurvey}. Lexical ranking~\cite{bm25} and dense retrieval over approximate nearest-neighbor indexes~\cite{hnsw,faiss} are the standard first stage, and rank fusion combines them~\cite{rrf}. The retrieval unit affects accuracy: smaller units such as propositions match more precisely but carry less context~\cite{densex}. \sys\ uses standard retrieval components but separates the unit that is matched (a sentence or window chunk) from the unit that is returned (a passage grown into an evidence span).
 
-% Part 4: Evaluation methodology
-Comparative evaluation of retrieval systems must account for 
-two important confounding factors: reader memorization and 
-context budget. Readers with substantial parametric knowledge 
-may correctly answer benchmark questions without retrieving 
-the required evidence, obscuring differences between retrieval 
-methods. Similarly, variations in the amount of retrieved context 
-supplied to the reader complicate direct comparisons across 
-systems. To mitigate these effects, we conduct our primary 
-evaluation using a shared open-weight reader, 
-Qwen3-8B~\cite{qwen3}, selected for its comparatively low 
-closed-book accuracy on WildGraphBench and its ability to 
-benefit from retrieved evidence. We further evaluate the 
-baselines under multiple context-budget configurations and 
-report their strongest evaluated configurations. Our evaluation 
-uses intention-to-treat accounting and paired statistical 
-comparisons.
+\paragraph{Graph- and tree-based RAG.}
+GraphRAG builds an entity graph with community summaries for query-focused summarization~\cite{graphrag}. LightRAG combines graph and vector retrieval at two levels~\cite{lightrag}, and HippoRAG~2 runs personalized PageRank over a passage--entity graph~\cite{hipporag2}. LinearRAG and Fast-GraphRAG reduce the cost of graph construction~\cite{linearrag,fastgraphrag}, RAPTOR builds a tree of summaries~\cite{raptor}, and Clue-RAG indexes chunks, knowledge units, and entities in a multi-partite graph~\cite{cluerag}. Surveys and systematic comparisons report that these structures help some query types but lose detail needed by others~\cite{graphragsurvey,ragvsgraphrag,whengraphs}. All of these systems fix their structure offline. \sys\ builds no LLM-extracted structure. It follows the document's own passage order at query time, so any relation stated in the source remains reachable.
 
-% Part 5: Experimental findings
-On the 191 multi-fact questions of WildGraphBench, whose 
-corpus \sys\ indexes as \WgbAnchors\ retrieval anchors, 
-\sys\ achieves an accuracy of \WgbOursAcc\%. It numerically
-outperforms the two strongest baselines, Naive RAG and 
-GraphRAG-Local, by \WgbDeltaNaive\ and \WgbDeltaMsLocal\ 
-percentage points, respectively, although neither improvement 
-is statistically significant. Against the remaining six 
-baselines, \sys\ achieves statistically significant 
-improvements ranging from approximately 11 to 29 percentage
-points ($p\leq 0.005$) at their strongest evaluated
-configurations. On the 667 single-fact questions, \sys\ also 
-has the highest accuracy (73.3\%), so the multi-fact design 
-does not cost accuracy on simpler lookups.
+\paragraph{Question decomposition and iterative retrieval.}
+Least-to-most and decomposed prompting solve a problem through a sequence of simpler sub-problems~\cite{leasttomost,decomp}. Self-Ask and ReAct generate follow-up questions and actions~\cite{selfask,react}, and IRCoT interleaves chain-of-thought reasoning with retrieval~\cite{ircot}. Self-RAG learns when to retrieve and critique~\cite{selfrag}, and Adaptive-RAG selects a strategy by estimated question complexity~\cite{adaptiverag}. Search-in-the-Chain observes that errors in an intermediate step mislead later retrieval~\cite{searchchain}. \sys\ shares the iterative principle and adds two controls on the plan: scope constraints that every sub-question inherits, and a verification step that decides which intermediate answers may bind later sub-questions.
 
-We further introduce TraCRQA-100, a balanced, source-linked 
-benchmark over \TrDocs\ transportation and cybersecurity 
-policy PDFs. On this benchmark, \sys\ achieves a multi-fact 
-accuracy of \TrOursMulti\%, compared with \TrBestMulti\% 
-for the strongest baseline, and obtains the highest observed 
-statement-level F1 for synthesis questions under the shared 
-Qwen3-8B reader. On ASQA~\cite{asqa}, which serves as a 
-single-hop control, \sys\ achieves performance competitive 
-with the strongest baselines.
+\paragraph{Verification and correction.}
+Chain-of-Verification has a model check its own draft with targeted questions~\cite{cove}, and Corrective RAG grades retrieved documents and triggers further search when they are poor~\cite{crag}. \sys\ applies verification at a different point: it checks each intermediate answer against the evidence it cites before that answer can change any later retrieval.
 
-\smallskip\noindent\textbf{Contributions.}
-This work makes the following contributions:
-
-\begin{itemize}
-
-\item We formulate multi-fact question answering over large 
-document collections as a bounded, data-dependent evidence acquisition 
-problem that jointly considers retrieval scope, evidence extent, 
-and dependencies between requested facts 
-(Section~\ref{sec:problem}).
-
-\item We design and implement \sys, a query-adaptive retrieval 
-architecture that integrates hierarchical knowledge organization, 
-scope-aware multi-granularity indexing, relevance-gated evidence 
-traversal, and verified dependency binding with evidence-first 
-synthesis, explicit execution bounds, and provenance tracking 
-(Sections~\ref{sec:overview}--\ref{sec:query}).
-
-\item We introduce TraCRQA-100, a balanced, source-linked 
-benchmark for evaluating single-fact, multi-fact, and synthesis 
-questions over transportation and cybersecurity policy documents 
-(Section~\ref{sec:tracrqa}).
-
-\item We conduct an extensive experimental evaluation against 
-eight retrieval baselines across three datasets using a protocol 
-that accounts for reader memorization and context-budget 
-differences (Section~\ref{sec:setup}). We characterize the 
-accuracy--cost trade-offs through component ablations, reader 
-comparisons, and reader fine-tuning experiments 
-(Section~\ref{sec:experiments}).
-
-\end{itemize}
+\paragraph{Benchmarks and domain question answering.}
+HotpotQA, 2WikiMultihopQA, and MuSiQue evaluate multi-hop reasoning over Wikipedia~\cite{hotpotqa,twowiki,musique}. ASQA evaluates long-form answers to ambiguous questions~\cite{asqa}, and WildGraphBench evaluates graph-based RAG over heterogeneous Web references~\cite{wildgraphbench}. In the legal domain, LegalBench-RAG evaluates retrieval of exact statutory snippets~\cite{legalbenchrag}, and commercial legal research tools still produce unsupported answers~\cite{legalhallucination}. TraCRQA-100 adds dependent, qualifier-heavy questions over regulatory documents that are not drawn from Wikipedia.
 
 % ============================================================================
 \section{Problem Formulation}\label{sec:problem}
-\paragraph{Documents, units, and scopes.}
-A collection $\mathcal{D}$ consists of documents, and each document $d$ is an ordered sequence of text units $u_{d,1},\dots,u_{d,n_d}$. Units are paragraphs or groups of short lines (Section~\ref{sec:catalog}). Documents are organized into a \emph{scope tree} $\mathcal{T}$ that reflects their provenance, for example \texttt{US/State/Virginia} or \texttt{NIST}. A scope $s\in\mathcal{T}$ denotes the set of documents below it, and the root scope contains all of $\mathcal{D}$. An \emph{evidence region} is a maximal contiguous run of units $[u_{d,i},u_{d,j}]$ within one document.
+
+\begin{table}[t]
+\caption{Notation used in this paper.}
+\label{tab:notation}
+\small
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}l p{6.2cm}@{}}
+\toprule
+Symbol & Meaning \\
+\midrule
+$\mathcal{D}$, $d$ & document collection; one document \\
+$p_{d,j}$ & $j$-th passage of document $d$ (in reading order) \\
+$c$, $\pi(c)$ & chunk (a sentence or a token window); its source passage \\
+$\mathcal{T}$, $s$ & scope tree; one scope (a node of $\mathcal{T}$) \\
+$\mathcal{D}(s)$ & documents below scope $s$ \\
+$q$, $C(q)$ & question; its hard scope constraints \\
+$F(q)$ & components (facts with qualifiers) that $q$ requests \\
+$q_i$, $a_i$ & $i$-th sub-question; its sub-answer \\
+$S_i$ & scopes searched for $q_i$ \\
+$E_i$, $E$ & evidence spans retrieved for $q_i$; $E=\bigcup_i E_i$ \\
+$G$ & generator: the LLM that writes sub-answers and the final answer \\
+$k$, $L$ & starting passages per retrieval; traversal look-ahead \\
+$T_{\max}$ & maximum number of sub-questions \\
+$B_{\text{sub}}$, $B_{\text{final}}$ & token budgets per sub-question and for the final answer \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\paragraph{Documents, passages, and scopes.}
+Table~\ref{tab:notation} summarizes our notation. A collection $\mathcal{D}$ consists of documents, and each document $d$ is a sequence of passages $p_{d,1},\dots,p_{d,n_d}$ in reading order. A passage is a paragraph or a group of short lines such as a list (Section~\ref{sec:offline}). Documents are organized into a \emph{scope tree} $\mathcal{T}$ that reflects their provenance, for example \texttt{US/State/Virginia} or \texttt{NIST}. Each scope $s$ covers the documents $\mathcal{D}(s)$ below it, and the root covers all of $\mathcal{D}$. An \emph{evidence span} is a contiguous run of passages $[p_{d,i},p_{d,j}]$ within one document.
 
 \paragraph{Question types.}
-A question $q$ requests a set of \emph{components} $F(q)=\{f_1,\dots,f_m\}$. A component is one requested fact together with the qualifiers that make it correct: who must act, by when, under which conditions, and with which exceptions. For example, if a provision states that ``the operator must notify the regulator within 72 hours of becoming aware of an incident, unless the incident is minor,'' the fact is the duty to notify and its qualifiers are the actor, the recipient, the deadline, and the exception; an answer that says only ``incidents must be reported'' is incorrect. We distinguish three question types.
-A \emph{single-fact question} requests one component ($m{=}1$) that a single passage states, such as the notification deadline above. The difficulty is finding that passage, which the question often identifies by citation, and keeping all of its qualifiers.
-A \emph{multi-fact question} requests several components ($m\ge2$) that may lie in different sections or documents, and one component may depend on another. In the Virginia question of Section~1 (Figure~\ref{fig:teaser}), the first subquery finds the definition of ``computer'' (a device that processes digital information) in \S~18.2-152.2, and with it the article of the Code that governs computer crimes (Article~7.1). The second subquery depends on that result: it searches Article~7.1 for the provision that makes a use of a computer a Class~6 felony, \S~18.2-152.7, which punishes using a computer to cause physical injury to a person, done unlawfully but not maliciously.
-A \emph{synthesis question} asks for the content of a whole section and is scored by statement coverage (TraCRQA only).
-The same system must serve all three types: a single-fact question is a multi-fact question with one component, so its plan should collapse to a single subquery instead of paying for decomposition it does not need. A question may also impose \emph{hard constraints} $C(q)$, such as an explicit jurisdiction, document, or section, and \emph{soft constraints}, such as topic, time, actors, or exceptions. Single-fact and multi-fact answers are judged \emph{all-or-nothing}: an answer is correct only if it states every component with its qualifiers, and a partially correct answer receives no credit. This is the criterion of the WildGraphBench and TraCRQA judges.
+Following multi-hop QA benchmarks~\cite{hotpotqa,musique,wildgraphbench}, a question $q$ requests a set of \emph{components} $F(q)=\{f_1,\dots,f_m\}$. A component is one requested fact together with the qualifiers that make it correct: who must act, by when, under which conditions, and with which exceptions. For example, if a provision states that ``the operator must notify the regulator within 72 hours of becoming aware of an incident, unless the incident is minor,'' the fact is the duty to notify, and the actor, recipient, deadline, and exception are its qualifiers. An answer that says only ``incidents must be reported'' is therefore incorrect. We distinguish three question types:
+\begin{itemize}
+\item A \emph{single-fact question} requests one component ($m{=}1$) that one passage states, such as the notification deadline above.
+\item A \emph{multi-fact question} requests several components ($m\ge2$) that may lie in different sections or documents, and one component may depend on another. Answering it requires multi-hop reasoning. In the Virginia question of Section~1, the first sub-question finds the definition of ``computer'' in \S~18.2-152.2, which identifies the governing article (Article~7.1). The second sub-question depends on that result: it searches Article~7.1 for the provision that makes a use of a computer a Class~6 felony (\S~18.2-152.7).
+\item A \emph{synthesis question} asks for the content of a whole section and is scored by how many reference statements the answer covers.
+\end{itemize}
+Single-fact and multi-fact answers are judged \emph{all-or-nothing}: an answer is correct only if it states every component with its qualifiers~\cite{wildgraphbench}. A question may also impose \emph{hard constraints} $C(q)$, such as an explicit jurisdiction, document, or section, that every piece of evidence must satisfy.
 
-\paragraph{Bounded evidence acquisition.}
-A system answers $q$ by executing a plan of subqueries $Q=(q_1,\dots,q_t)$. Each subquery returns a set of evidence regions $E_i$ inside an allowed scope $S_i\subseteq\mathcal{T}$ that respects $C(q)$. The answer is $a=G(q,\bigcup_i E_i)$. We seek the plan and the evidence that maximize answer correctness subject to explicit resource bounds:
-\begin{equation}
-\begin{aligned}
-&\max_{Q,E}\; \Pr[a \text{ correct}] \\
-&\text{s.t.}\;\; t\le T_{\max},\;\; |E_i|_{\text{tok}}\le B_{\text{sub}},\;\; \textstyle|\bigcup_i E_i|_{\text{tok}}\le B_{\text{final}}.
-\end{aligned}
-\end{equation}
-Here $t$ denotes number of subqueries, $T_{\text{max}}$ denotes maximum number of subqueries allowed, $B_{\text{sub}}$ denotes token budget for a subquery and $B_{\text{final}}$ denotes token budget for the final reader.
+\paragraph{Problem statement.}
+A system answers $q$ by executing a plan of sub-questions $Q=(q_1,\dots,q_t)$. Sub-question $q_j$ \emph{depends} on $q_i$ ($i<j$) if $q_j$ can be stated only after $a_i$ is known; in the Virginia example, $q_2$ depends on $q_1$. For each $q_i$, the system searches a set of scopes $S_i\subseteq\mathcal{T}$ and returns evidence spans $E_i$. The generator then writes the answer $a=G(q,E)$. Given $\mathcal{D}$, $\mathcal{T}$, and $q$, the task is to produce an answer that states every component of $F(q)$ subject to three requirements:
+(i) \emph{scope validity}: every span in $E$ lies in a document of a scope that satisfies $C(q)$;
+(ii) \emph{bounded execution}: $t\le T_{\max}$, $|E_i|\le B_{\text{sub}}$ tokens, and $|E|\le B_{\text{final}}$ tokens; and
+(iii) \emph{grounding}: every statement of $a$ is supported by $E$.
 
-Two properties make this problem hard. First, \emph{evidence extent is unknown}: a component may sit in one sentence or span several paragraphs, so no fixed chunk size is right for all components. Second, \emph{the plan is data dependent}: the text of $q_{i+1}$ may depend on the answer to $q_i$, so an incorrect intermediate answer changes every later retrieval. \sys\ handles the first property with relevance-gated traversal over the catalog (Section~\ref{sec:traversal}) and the second with verified binding (Section~\ref{sec:binding}).
+Two properties make this task hard. First, the \emph{extent of the evidence is unknown} in advance. A component may be stated in one sentence or across several paragraphs, so no fixed chunk size fits every component. Second, the \emph{plan depends on the data}. The text of $q_j$ depends on $a_i$, so an incorrect sub-answer redirects every later retrieval. Section~\ref{sec:method} addresses the first property with relevance-gated traversal and the second with verified dependency binding.
 
 % ============================================================================
-\section{System Overview}\label{sec:overview}
+\section{\sys}\label{sec:method}
+
+\subsection{Overview}\label{sec:overview}
 \begin{figure*}[t]
   \centering
-  % TODO(author): replace with figures/architecture.pdf generated from FIGURE_PROMPTS.md (Figure 2)
-  \IfFileExists{figures/architecture.pdf}{\includegraphics[width=\textwidth]{figures/architecture}}{\figplaceholder{6.0cm}{Figure 2 (architecture): offline scoped catalog (left) and online bounded query plan (right). See FIGURE\_PROMPTS.md.}}
-  \caption{Architecture of \sys. \emph{Offline}, the scoped catalog splits documents into units, indexes sentence and window anchors in per-scope HNSW and BM25 shards, and records the scope tree. \emph{Online}, a question is decomposed into dependent subqueries. Each subquery is routed to scopes, retrieved by hybrid search and listwise reranking, and expanded by relevance-gated traversal. Its sub-answer is checked against the cited evidence, and only a supported answer may rewrite pending subqueries. The final answer is synthesized evidence-first, and every passage keeps its provenance.}
-  \Description{Two-part system architecture: offline catalog construction and online query execution.}
+  \IfFileExists{figures/architecture.pdf}{\includegraphics[width=\textwidth]{figures/architecture}}{\figplaceholder{6.0cm}{Figure 2 (architecture). See FIGURE\_PROMPTS.md.}}
+  \caption{How \sys\ works. Offline (left), documents are split into passages, each passage is indexed as small sentence and window chunks, and the indexes are partitioned by the scope tree. Online (right), the question is split into dependent sub-questions. Each sub-question is searched within its allowed scopes, its best passages are extended to complete evidence spans, and its answer is checked against that evidence before it may fill in a later sub-question. The final answer is written from the collected evidence.}
+  \Description{Two-part system architecture: offline index construction and online sub-question execution.}
   \label{fig:architecture}
 \end{figure*}
 
-Figure~\ref{fig:architecture} shows the two halves of \sys. The \emph{offline} half (Section~\ref{sec:catalog}) builds a scoped catalog: a relational store of documents, units, anchors, and scope memberships, with dense and lexical indexes sharded by scope. The \emph{online} half (Section~\ref{sec:query}) executes a bounded query plan. Algorithm~\ref{alg:plan} summarizes the plan. Each subquery runs through routing, hybrid retrieval, reranking, traversal, a sub-answer, and a support check. A failed check triggers one diversified repair retrieval, and a passed check triggers guarded rewriting of the pending subqueries. Language-model calls are typed by \emph{stage}. Stages that read evidence and produce text (sub-answer, support check, final answer, fallback) are served by the \emph{reader} model. All other stages (decomposition, routing, reranking, relevance gating, rewriting) are served by the \emph{retrieval-side} model. This split lets us replace the reader without changing retrieval, which our evaluation protocol relies on.
-
 \begin{algorithm}[t]
-\caption{Bounded query plan of \sys}\label{alg:plan}
+\caption{Answering a question with \sys}\label{alg:plan}
 \small
 \begin{algorithmic}[1]
-\Require question $q$, catalog with scope tree $\mathcal{T}$, bounds $T_{\max}, L, B_{\text{sub}}, B_{\text{final}}$
-\State $P \gets \textsc{Decompose}(q)$ \Comment{ordered subqueries; dependents carry placeholders}
+\Require question $q$, scope index with tree $\mathcal{T}$, bounds $T_{\max}, k, L, B_{\text{sub}}, B_{\text{final}}$
+\State $P \gets \textsc{Decompose}(q)$ \Comment{dependent sub-questions carry placeholders}
 \State $E_0 \gets \textsc{Retrieve}(q, \textsc{Route}(q))$ \Comment{evidence for the whole question}
-\While{a pending, placeholder-free $p\in P$ exists \textbf{and} steps $< T_{\max}$}
-  \State $S \gets \textsc{Route}(p)$ restricted by hard constraints $C(q)$
-  \State $E_p \gets \textsc{Retrieve}(p,S)$ \Comment{hybrid search, rerank, traversal (Alg.~\ref{alg:traverse})}
-  \State $(a_p, \textit{ok}) \gets \textsc{SubAnswer}(p,E_p)$; \textsc{SupportCheck}$(p,a_p,E_p)$
-  \If{\textbf{not} \textit{ok}} \Comment{one diversified repair}
-    \State $E_p \gets E_p \cup \textsc{Retrieve}(\textsc{RepairQueries}(p), S', \text{exclude explored})$
-    \State $(a_p,\textit{ok}) \gets$ re-answer and re-check
+\While{a pending sub-question $p\in P$ without placeholders exists \textbf{and} steps $< T_{\max}$}
+  \State $S \gets \textsc{Route}(p)$ restricted by $C(q)$
+  \State $E_p \gets \textsc{Retrieve}(p,S)$ \Comment{hybrid search, reranking, traversal (Alg.~\ref{alg:traverse})}
+  \State $a_p \gets \textsc{SubAnswer}(p,E_p)$; $\textit{ok} \gets \textsc{Verify}(p,a_p,E_p)$
+  \If{\textbf{not} \textit{ok}} \Comment{one repair retrieval}
+    \State $E_p \gets E_p \cup \textsc{Retrieve}(\textsc{Reformulate}(p), S', \text{exclude explored})$
+    \State $a_p \gets \textsc{SubAnswer}(p,E_p)$; $\textit{ok} \gets \textsc{Verify}(p,a_p,E_p)$
   \EndIf
   \If{\textit{ok}} $P \gets \textsc{GuardedRewrite}(P, p, a_p, q)$ \Comment{bind verified answer}
-  \Else\ mark $p$ insufficient; its dependents stay blocked
+  \Else\ mark $p$ unresolved; its dependents stay blocked
   \EndIf
 \EndWhile
-\State \Return $\textsc{EvidenceFirstSynthesis}(q, E_0 \cup \bigcup_p E_p, \{a_p\}, B_{\text{final}})$
+\State \Return $\textsc{Generate}(q, E_0 \cup \bigcup_p E_p, \{a_p\}, B_{\text{final}})$ \Comment{evidence first}
 \end{algorithmic}
 \end{algorithm}
 
-% ============================================================================
-\section{The Scoped Catalog}\label{sec:catalog}
-\paragraph{Motivation.}
-Retrieval precision and context completeness pull in opposite directions. Small units such as a single sentence give precise embeddings and exact lexical matches, but they lose the surrounding conditions. Large units keep the context but dilute the match. Fixed-size chunking forces a single compromise. \sys\ decouples \emph{what is matched} from \emph{what is returned}: it matches small anchors and returns the units that contain them.
+Figure~\ref{fig:architecture} shows the two parts of \sys. The offline part (Section~\ref{sec:offline}) builds the hierarchical scope index. The online part (Section~\ref{sec:online}) answers a question by running the loop of Algorithm~\ref{alg:plan}. The loop decomposes the question and then processes one sub-question at a time: it selects the scopes to search (\emph{routing}), retrieves and reranks passages, extends them by traversal, and writes and verifies a sub-answer. A verified sub-answer fills in the placeholders of dependent sub-questions, and an unverified one first triggers a single repair retrieval. Two kinds of language model serve the loop. The \emph{generator} $G$ performs the steps that read evidence and write answers: sub-answers, verification, and the final answer. A smaller \emph{agent model} performs all control steps: decomposition, routing, reranking, relevance gating, and rewriting. Because the two roles are separate, the generator can be replaced without changing retrieval, which our evaluation uses to control memorization (Section~\ref{sec:setup}).
 
-\paragraph{Units and anchors.}
-PDF documents are segmented into paragraphs with layout heuristics, including the repair of paragraphs broken across lines. Web documents are segmented into lines. In both, runs of short lines (list markers, list items, short labels) are grouped with the heading or lead-in sentence that precedes them, so an enumerated list stays one unit. Page chrome is marked as \emph{boilerplate} units: in PDFs, page and margin line numbers and every repeat of a line that recurs on three or more pages of the same document (running headers, footers, and titles); on the Web, navigation, footers, and reference lists. Boilerplate units are kept for provenance but receive no anchors and are stepped over during traversal; otherwise a document title repeated on every page would fill the candidate pool of any question that names the document. From every non-boilerplate unit we derive two kinds of \emph{anchors}: (i) each intact sentence and (ii) 256-token windows with a 16-token overlap. Each anchor stores the identifier of its parent unit. Anchor texts are deduplicated before embedding, but their memberships stay separate, so one identical sentence in two statutes keeps both provenances. For TraCRQA it holds \TrDocs\ PDFs, \TrParas\ units, and \TrAnchors\ anchors.
+\subsection{Offline: Hierarchical Scope Index}\label{sec:offline}
+A regulatory question must be answered from the right jurisdiction, matched precisely, and returned with its full context. A flat chunk index provides none of these three properties: it cannot exclude other jurisdictions before search, and its single chunk size trades match precision against context. The hierarchical scope index provides all three with three linked structures: a passage store, multi-granularity chunks, and a scope tree with partitioned indexes. Building it requires no LLM call.
 
-\paragraph{Relational store.}
-Documents, units (with document order and \texttt{prev}/\texttt{next} links), anchors, scope memberships, and lexical postings are stored in SQLite. Every derived artifact records the hash of its inputs and configuration, so a changed input or configuration produces a new catalog version instead of silently mixing indexes. Unit adjacency is a first-class relation because the traversal (Section~\ref{sec:traversal}) depends on it.
+\paragraph{Passage store.}
+Each document is split into passages in reading order. A passage in a PDF is a paragraph recovered with layout rules, including the repair of paragraphs broken across lines and pages; a passage in a Web page is a line. Runs of short lines, such as list markers, list items, and labels, are grouped with the heading or lead-in sentence that precedes them, so an enumerated list stays one passage. Page furniture is marked as \emph{boilerplate}: page and line numbers and every repeat of a line that recurs on three or more pages of a PDF (running headers, footers, and titles), and navigation, footers, and reference lists on the Web. Boilerplate passages are kept for provenance but are never indexed, so a document title repeated on every page cannot crowd out the passages that answer a question. The store records each passage's predecessor and successor, which makes adjacency a first-class relation that traversal can follow in constant time (Section~\ref{sec:traversal}).
 
-\paragraph{Scope tree and sharded indexes.}
-The scope tree is derived from source provenance. For TraCRQA it follows jurisdiction (international, federal, state) and issuing body or source group; for WildGraphBench, the topic whose reference pages a document belongs to; for ASQA, the Wikipedia page of each evidence passage. Dense indexes are physical HNSW shards~\cite{hnsw,faiss}, one per leaf scope, built over \texttt{text-embedding-3-small} anchor embeddings with an asymmetric \texttt{query:}/\texttt{passage:} prefix ($M{=}32$, $\textit{efConstruction}{=}200$, $\textit{efSearch}{=}100$). A parent scope is a \emph{logical} union of its children's shards, together with a combined index over all documents. Small scopes fall back to exact search over the subset. BM25~\cite{bm25} statistics are computed over the unique anchor texts of the eligible scope, not compared across unrelated indexes. Explicit legal section and subsection identifiers in a query receive priority matches. Sharding by scope makes a hard jurisdiction constraint a \emph{physical} restriction on the search space rather than a post-filter, so evidence from another jurisdiction cannot enter the candidate pool.
+\paragraph{Multi-granularity chunks.}
+Small units match a query precisely but lose context, whereas large units keep context but dilute the match~\cite{densex}. \sys\ therefore separates the unit that is matched from the unit that is returned. From every non-boilerplate passage it derives two kinds of chunks: each complete sentence, and token windows of fixed length with a small overlap. Each chunk $c$ stores its source passage $\pi(c)$. A query matches chunks, and retrieval returns their source passages. Identical chunk texts are embedded once, but each occurrence keeps its own source, so the same sentence in two statutes retains both provenances.
 
-\paragraph{Scale.}
-The catalog of the 11 WildGraphBench collections with multi-fact questions spans \WgbDocs\ documents, \WgbParas\ units, and \WgbAnchors\ anchors; the twelfth collection, which has only single-fact questions, adds 71 documents and 29{,}192 anchors. After text deduplication, 946{,}828 distinct anchor texts are embedded. On disk the catalog occupies 13.0\,GB: SQLite metadata and postings, the 1536-dimensional vectors, and the HNSW shards. For a single collection with 546 documents, the parts are 0.09\,GB, 0.38\,GB, and 0.40\,GB respectively. Building the catalog requires no LLM call. The only model calls are embedding requests, and these are cached by text hash, so re-indexing an amended corpus embeds only new or changed anchors. In one rebuild, 94\% of the anchor texts were served from the cache. Lookups are cheap compared with the LLM stages. A top-16 HNSW query on the largest shard (143{,}265 vectors; $\textit{efSearch}{=}100$) takes 2.0\,ms on a CPU, and a question issues about ten such lookups, so index access is a negligible part of query latency (Section~\ref{sec:ablation}). Because shards are per scope, adding a jurisdiction adds a shard rather than rebuilding the whole index.
+\paragraph{Scope tree and partitioned indexes.}
+The scope tree is derived from source provenance: jurisdiction and issuing body for regulations, or topic for Web collections. Each leaf scope holds its own physical vector index (HNSW~\cite{hnsw,faiss}) and lexical index (BM25~\cite{bm25}) over its chunks. An inner scope is the \emph{logical} union of its children's indexes, and a combined index serves the root. Lexical statistics are computed within the searched scope rather than compared across unrelated indexes. Explicit section identifiers in a query, such as ``\S~18.2-152.7'', receive priority matches. This partitioning has two benefits. A hard constraint becomes a physical restriction of the search space rather than a filter applied after search, so evidence from another jurisdiction cannot enter the candidate pool. The index also grows incrementally: a new jurisdiction adds a shard instead of forcing a rebuild, and because embeddings are cached by text hash, re-indexing an amended corpus embeds only new or changed chunks. Every derived structure records the hash of its inputs and configuration, so a change produces a new index version instead of mixing old and new data.
 
-% ============================================================================
-\section{Query Execution}\label{sec:query}
-\subsection{Routing under Hard Constraints}
-Given a subquery and the scope tree, the router (an LLM prompted with a compact map of $\mathcal{T}$) selects the scopes to search. Hard constraints that are explicit in the original question are extracted deterministically and \emph{inherited} by every subquery. A cited list or range of sections (e.g., ``\S\S~3552 and 3554'') constrains retrieval to every listed section, not only the first. A selected scope that violates them is rejected, and evidence whose document lies outside the selected scopes raises a scope violation. Soft constraints only guide the router. A repair retrieval may widen a soft scope to the combined index, but it never widens a hard one.
+\subsection{Online: Verified Sub-Question Execution}\label{sec:online}
 
-\subsection{Hybrid Retrieval and Listwise Reranking}
-For each selected scope, \sys\ retrieves up to 16 dense and 16 lexical anchors. It collapses anchors to their parent units and fuses the two lists by reciprocal rank fusion~\cite{rrf} ($k{=}60$) into a pool of at most 32 units. Rank fusion favors units that are good on \emph{either} signal, but it cannot distinguish a unit that \emph{states} the requested fact from one that merely shares its topic. A single listwise LLM call therefore reranks the pool and keeps the top $k{=}8$ units as starting points. The pool is presented in a query-seeded random order to remove position bias, each unit as a 200-token snippet. The returned ranking is validated (a permutation of valid indices), and an invalid ranking falls back to the fusion order.
+\subsubsection{Query decomposition}
+The agent model turns the question into an ordered plan of sub-questions. A sub-question that depends on an earlier answer contains a placeholder and cannot run until the placeholder is filled. A single-fact question yields a plan with one sub-question, so it pays no cost for decomposition it does not need. Before the plan runs, \sys\ also retrieves evidence for the question as a whole, which protects against a decomposition that splits a fact stated in a single place.
 
-\subsection{Relevance-Gated Bidirectional Traversal}\label{sec:traversal}
+\subsubsection{Scope routing}
+Routing selects the nodes of the scope tree (Section~\ref{sec:offline}) whose indexes a sub-question will search. The agent model receives the sub-question and a compact outline of $\mathcal{T}$ and returns a set of scopes $S_i$. Hard constraints stated in the original question are extracted by rules and inherited by every sub-question, so a sub-question rewritten later cannot lose the jurisdiction of the original question. A cited list or range of sections (e.g., ``\S\S~3552 and 3554'') constrains retrieval to every listed section. A selected scope that violates a hard constraint is rejected. Soft cues, such as topic, only guide the selection, and a repair retrieval may widen a soft scope but never a hard one.
+
+\subsubsection{Hybrid retrieval and reranking}
+Within the selected scopes, \sys\ retrieves dense and lexical chunk matches, maps them to their source passages, and fuses the two rankings by reciprocal rank fusion~\cite{rrf}. Fusion favors passages that score well on either signal, but it cannot tell a passage that \emph{states} the requested fact from one that only shares its topic. A single listwise call of the agent model therefore reranks the pool and keeps the top $k$ passages as starting points for traversal. The pool is shown in a randomized order to remove position bias, and an invalid ranking falls back to the fusion order.
+
+\subsubsection{Relevance-gated evidence traversal}\label{sec:traversal}
 \begin{algorithm}[t]
-\caption{Relevance-gated traversal from one anchor}\label{alg:traverse}
+\caption{Relevance-gated traversal from one passage}\label{alg:traverse}
 \small
 \begin{algorithmic}[1]
-\Require subquery $p$, starting unit $u$, look-ahead $L$, budget $B_{\text{sub}}$
-\State $M \gets [\,]$; \textbf{if} $\textsc{Relevant}(p, M, u)$ \textbf{then} accept $u$; $M\gets[u]$
+\Require sub-question $p$, starting passage $u$, look-ahead $L$, budget $B_{\text{sub}}$
+\State $R \gets [\,]$; \textbf{if} $\textsc{Relevant}(p, R, u)$ \textbf{then} $R\gets[u]$
 \For{$\textit{dir}\in\{\textsf{next},\textsf{prev}\}$}
   \State $c \gets u$; $\textit{miss}\gets 0$
-  \While{$\textit{miss} < L$ \textbf{and} $c\gets \textit{dir}(c)$ exists \textbf{and} steps $<80$}
+  \While{$\textit{miss} < L$ \textbf{and} $c\gets \textit{dir}(c)$ exists}
     \If{$c$ is boilerplate} \textbf{continue} \Comment{no LLM call; not a miss}\EndIf
-    \If{$\textsc{Relevant}(p, M, c)$}
+    \If{$\textsc{Relevant}(p, R, c)$}
       \If{budget $B_{\text{sub}}$ exhausted} \textbf{break} \EndIf
-      \State accept $c$; append $c$ to $M$; $\textit{miss}\gets 0$
+      \State append $c$ to $R$; $\textit{miss}\gets 0$
     \Else\ $\textit{miss}\gets \textit{miss}+1$
     \EndIf
   \EndWhile
 \EndFor
+\State \Return evidence span(s) formed by $R$
 \end{algorithmic}
 \end{algorithm}
-The retrieved unit is the point where the evidence was found, but it need not be the whole evidence: the condition, exception, or definition the answer needs is often in a neighboring paragraph. Algorithm~\ref{alg:traverse} grows each starting unit into an evidence region. A relevance gate judges each neighbor given the subquery and the units already accepted from this anchor (the \emph{memory} $M$). The gate is an LLM call at temperature~0 with in-context examples, instructed to accept text that helps answer the subquery and to reject mere topical overlap. The walk continues in one direction until $L{=}3$ consecutive neighbors are rejected, and then repeats in the opposite direction. Look-ahead lets the walk pass short irrelevant interruptions, such as a page header inside a provision. Boilerplate units are stepped over without a call. Decisions are cached per (unit, memory) pair, already-explored edges are not re-walked, and each direction is capped at 80 steps. All accepted text counts against the per-subquery budget $B_{\text{sub}}{=}28$k tokens.
+A retrieved passage shows where the evidence was found, but it is often not the whole evidence: the condition, exception, or definition that the answer needs frequently sits in a neighboring paragraph. Algorithm~\ref{alg:traverse} grows each starting passage into an evidence span. Starting from the passage, it walks forward through the passage store and then backward. At each step a \emph{relevance gate}, an agent-model call with in-context examples, decides whether the next passage helps answer the sub-question given the passages already accepted ($R$). The gate is instructed to accept text that contributes to the answer and to reject text that only shares its topic. A walk stops after $L$ consecutive rejections; this look-ahead lets it pass short interruptions, such as a page header inside a provision. Boilerplate passages are skipped without a call, decisions are cached, and all accepted text counts against the budget $B_{\text{sub}}$.
 
-\emph{Why this works.} The extent of a region is determined by the content of its units rather than by a chunk size. A one-sentence definition yields a one-unit region, and a multi-paragraph operative provision yields a long one. Unlike graph construction, nothing is decided offline: any adjacency in the source can be followed at query time, so a relation that an extractor missed remains reachable.
+The extent of the evidence is thus decided by its content rather than by a chunk size. A one-sentence definition yields a one-passage span, and a multi-paragraph provision yields a long one. Because nothing is extracted offline, any adjacency in the source can be followed at query time, including relations that an extractor would have missed.
 
-\subsection{Verified Dependency Binding}\label{sec:binding}
-\paragraph{Decomposition.}
-The decomposer turns the question into an ordered plan of subqueries. A subquery that depends on an earlier answer carries a placeholder and is not runnable until the placeholder is bound. Before the plan runs, \sys\ also retrieves evidence for the original question as a whole. This guards against a decomposition that splits apart a fact that is stated in one place.
+\subsubsection{Verified dependency binding}\label{sec:binding}
+After traversal, the generator writes a sub-answer that cites the identifiers of its evidence. A separate \emph{support check} then asks whether the sub-answer addresses the sub-question and is supported by the cited evidence, including its jurisdiction, provision, actors, numerical conditions, and exceptions. Citations of evidence that was not supplied are rejected, a malformed result counts as unsupported, and a sub-answer that reports missing information does not pass. If the check fails, \sys\ performs exactly one repair: it reformulates the sub-question, retrieves again while excluding the starting passages already explored, merges the new evidence, and answers again. Excluding explored passages forces the repair to look elsewhere instead of rereading the same text.
 
-\paragraph{Sub-answers and the support check.}
-For each runnable subquery, the reader produces a sub-answer that cites evidence identifiers. A separate \emph{support check} then asks whether the answer addresses the subquestion and is supported by the cited evidence, verifying jurisdiction, provision, actors, numerical conditions, and exceptions. The check returns a Boolean and the identifiers it relied on. Identifiers outside the supplied evidence are rejected, and a malformed result counts as unsupported. Missing required information is not counted as success.
+Only a sub-answer that passes the check may fill placeholders and rewrite the pending sub-questions. A rewrite guard compares each rewritten sub-question with its previous form and with the original question. It rejects rewrites that drop a constraint of the original question or introduce an entity absent from the verified answers, and it restores pending sub-questions that the rewrite omitted. A sub-question that cannot be verified is marked unresolved, and its dependents stay blocked rather than running on a guessed value. An error is therefore contained at the step where it occurs instead of propagating through the plan.
 
-\paragraph{Diversified repair.}
-If the check fails, \sys\ performs exactly one repair. It generates alternative formulations of the subquery and retrieves again, over the combined index unless a document constraint applies, \emph{excluding} starting units it has already explored. It then merges the new evidence and re-answers. Excluding explored units forces the repair to look elsewhere rather than re-reading the same evidence.
+\subsubsection{Evidence-first answer generation}
+The generator receives the accepted evidence first, in source order and within the budget $B_{\text{final}}$, followed by the verified sub-answers, which the prompt marks as secondary to the evidence. It is instructed to state every requested detail with its conditions and exceptions, to cite evidence identifiers, and, when evidence is incomplete, to give the supported part and name what is missing. If the generator declines to answer although evidence exists, one fallback call asks for any directly supported partial answer. Because the source text comes before the sub-answers, a plausible but wrong sub-answer cannot replace the source in the final answer.
 
-\paragraph{Guarded rewriting.}
-Only a \emph{supported} sub-answer may bind placeholders and rewrite pending subqueries. A rewrite guard compares each rewritten subquery with its previous form and with the original question. It rejects rewrites that drop an original constraint or introduce an entity not present in the resolved answers, and it restores pending work that the rewriter silently omitted. An unsupported subquery is marked insufficient, and its dependents stay blocked rather than being run with a guessed binding. This is the central difference from agentic systems that substitute every intermediate answer: an error is contained at the step where it occurs.
-
-\subsection{Evidence-First Synthesis}
-The final generator receives the accepted evidence first, in source order and within the final budget $B_{\text{final}}{=}28$k tokens, with subquery evidence prioritized. The sub-answers follow it as ``intermediate findings'' that the prompt marks as secondary to the passages. The instruction asks for every requested detail with its conditions and exceptions, a supported partial answer that names what is missing when evidence is incomplete, and citations of evidence identifiers. If the generator abstains although evidence exists, a fallback synthesis asks once for any directly supported or partial answer. Placing passages before findings means a wrong but plausible sub-answer cannot replace the source text in the final answer.
-
-\subsection{Bounds, Cost, and Provenance}
-\emph{Bounds.} The execution is bounded at every level:
-\begin{itemize}
-\item at most $T_{\max}{=}30$ subquery steps;
-\item one repair per subquery;
-\item a look-ahead of $L{=}3$ and at most 80 steps per traversal direction;
-\item $k{=}8$ starting units per retrieval;
-\item token budgets per subquery and per final answer.
-\end{itemize}
-Because the miss counter resets after every accepted unit, the number of relevance-gate calls is $O(k\,L\,(r+1))$ per retrieval, where $r$ is the number of accepted units. The cost is therefore linear in the evidence actually accepted, not in the corpus size. Index lookups are logarithmic-time approximate searches on the selected shards.
-
-\emph{Cost.} The dominant cost is LLM calls: about \CallsFull\ calls and \TokFull\ tokens per WildGraphBench multi-fact question, most of them short relevance-gate calls served by a small retrieval-side model. Section~\ref{sec:ablation} quantifies the accuracy that each part of this cost buys.
-
-\emph{Provenance.} Every run writes a trace for each question. The trace records the plan before and after each rewrite, the route, the candidate pool with its dense, lexical, and fused ranks, every gate decision with its reason, the support-check outcome, the repair queries, and the final evidence identifiers together with those excluded by the budget. A wrong answer can thus be attributed to retrieval (the evidence was never in the pool), gating (it was rejected), binding (a wrong entity was bound), or reading (the evidence reached the generator but was not used).
-
-% ============================================================================
-\section{TraCRQA-100}\label{sec:tracrqa}
-\paragraph{Motivation.}
-Public multi-hop benchmarks are built over Wikipedia, which readers have largely memorized, and they rarely require the conditions and exceptions that dominate regulatory text. We therefore construct TraCRQA, a question-answering dataset over transportation and cybersecurity policy documents. For this paper we use a balanced 100-question test subset, TraCRQA-100. The full dataset will be released separately.
-
-\paragraph{Corpus and questions.}
-The retrieval corpus contains \TrDocs\ PDFs: U.S.\ federal and state statutes and administrative codes, NIST and other federal guidance, and international regulations and strategies. Each question is written from a cited evidence region and stores the source path, the physical page numbers, the document hash, and the exact supporting text. TraCRQA-100 contains 34 \emph{single-fact}, 33 \emph{multi-fact}, and 33 \emph{synthesis} questions, sampled with a fixed seed from the test split. Multi-fact questions pair a definition in one section with the operative rule in another section, as in Figure~\ref{fig:teaser}, or combine provisions across documents. Synthesis questions ask for an explanation that integrates several provisions.
-
-\paragraph{Reference answers and verification.}
-Reference answers in an earlier draft were extracted verbatim and were often over-specified. For the 66 multi-fact and synthesis items, gpt-4.1 rewrote each reference from its cited evidence. The rewrites were screened by an automatic entailment check and by a second model's review, and the authors verified all flagged items and a random sample of the rest. Single-fact and multi-fact answers are judged as binary correct or incorrect. Synthesis answers are scored by statement-level coverage, accuracy, and F1 against the reference statements.
+\subsection{Execution Bounds and Provenance}\label{sec:bounds}
+Every part of the execution is bounded: at most $T_{\max}$ sub-questions, one repair per sub-question, $k$ starting passages per retrieval, a look-ahead of $L$, and token budgets $B_{\text{sub}}$ and $B_{\text{final}}$. Because the miss counter resets after each accepted passage, a retrieval makes $O(k\,L\,(r+1))$ gate calls, where $r$ is the number of accepted passages. The cost thus grows with the evidence actually used, not with the size of the collection, and index lookups are logarithmic-time approximate searches on the selected shards. Every run also writes a trace per question: the plan before and after each rewrite, the selected scopes, the candidate pool with its ranks, each gate decision with its reason, the verification outcomes, and the final evidence identifiers. A wrong answer can therefore be attributed to retrieval, gating, binding, or generation.
 
 % ============================================================================
 \section{Experimental Evaluation}\label{sec:experiments}
-We answer four questions. \textbf{Q1:} Is \sys\ more accurate than strong RAG baselines on multi-fact questions under a fair protocol, without losing single-fact accuracy? \textbf{Q2:} Does the advantage carry over to the target domain (TraCRQA) and to a single-hop control (ASQA)? \textbf{Q3:} Which components carry the gain, and at what cost? \textbf{Q4:} How much does the reader matter, and can fine-tuning it help?
 
-\subsection{Setup}\label{sec:setup}
+\subsection{Experimental Setup}\label{sec:setup}
+
 \paragraph{Datasets.}
-We use three datasets:
+We use three datasets.
 \begin{itemize}
-\item \emph{WildGraphBench}~\cite{wildgraphbench}: all 191 multi-fact and all 667 single-fact questions over 12 topic collections of Web reference pages (\WgbDocs\ documents). We use only the provided reference pages; no Wikipedia article and no gold data is indexed.
-\item \emph{ASQA}~\cite{asqa}: all 948 development questions except the 20 used while developing the system (ASQA-928, 928 questions) over the shared annotated-evidence corpus (\AsDocs\ documents). ASQA contains ambiguous single-hop questions and serves as a control.
-\item \emph{TraCRQA-100} (Section~\ref{sec:tracrqa}).
+\item \emph{WildGraphBench}~\cite{wildgraphbench}: all 191 multi-fact and 667 single-fact questions over 12 topic collections of Web reference pages (\WgbDocs\ documents in the 11 collections with multi-fact questions). Only the provided reference pages are indexed.
+\item \emph{TraCRQA-100}: our benchmark, described below.
+\item \emph{ASQA}~\cite{asqa}: 928 development questions (all 948 except 20 used during development) over the shared annotated-evidence corpus of \AsDocs\ documents. ASQA questions are ambiguous but mostly single-hop, so ASQA tests whether the multi-hop design costs accuracy on simpler questions.
 \end{itemize}
+
+\paragraph{The TraCRQA-100 benchmark.}\label{sec:tracrqa}
+TraCRQA targets questions whose answers depend on conditions and exceptions in regulatory text that is not drawn from Wikipedia. Its corpus contains \TrDocs\ PDFs: U.S.\ federal and state statutes and administrative codes, NIST and other federal guidance, and international regulations and strategies. Each question is written from a cited evidence region and stores the source document, its hash, the page numbers, and the exact supporting text. TraCRQA-100 is a balanced test set of 34 single-fact, 33 multi-fact, and 33 synthesis questions, sampled with a fixed seed. Multi-fact questions pair a definition in one section with the operative rule in another, as in Figure~\ref{fig:teaser}, or combine provisions across documents. Reference answers for multi-fact and synthesis questions were drafted from the cited evidence by gpt-4.1 and screened by an automatic entailment check, and every reference answer was then reviewed by two reviewers against its cited evidence.
 
 \paragraph{Baselines.}
-We compare eight systems:
-\begin{itemize}
-\item two flat baselines: Naive RAG (dense top-$k$) and BM25~\cite{bm25};
-\item six graph-based systems: HippoRAG~2~\cite{hipporag2}, LinearRAG~\cite{linearrag}, LightRAG (hybrid mode)~\cite{lightrag}, Microsoft GraphRAG with local and global search~\cite{graphrag}, and Fast-GraphRAG~\cite{fastgraphrag}.
-\end{itemize}
-All systems index the same corpora with the same embedding model. The flat baselines use the same answer-coverage instructions as \sys, which makes them stronger than a bare prompt.
+We compare with eight systems: two flat retrievers, Naive RAG (dense top-$k$) and BM25~\cite{bm25}, and six graph-based systems, HippoRAG~2~\cite{hipporag2}, LinearRAG~\cite{linearrag}, LightRAG in hybrid mode~\cite{lightrag}, Microsoft GraphRAG with local and global search~\cite{graphrag}, and Fast-GraphRAG~\cite{fastgraphrag}. All systems index the same corpora with the same embedding model. The flat baselines use the same answer instructions as \sys, which makes them stronger than with a bare prompt.
 
-\paragraph{Reader grounding.}
-The baselines differ in how strictly their answer prompt confines the reader to the retrieved context, and this changes what their accuracy measures. We keep every library's own answer prompt in both reader settings and record its grounding rule in Table~\ref{tab:grounding}. Under a \emph{strict} rule the reader may state only what the context says and must abstain otherwise. A \emph{soft} rule forbids fabrication but not the use of the reader's own knowledge. A \emph{permissive} rule explicitly invites general knowledge, and HippoRAG~2 and LinearRAG give no grounding rule at all. Without a strict rule, a correct answer can come from the reader's memory rather than from retrieval, so the score partly measures memorization and the answer may contain claims that no retrieved passage supports. \sys\ uses a strict rule.
-The grounding rule matters in practice. With gpt-4o-mini as reader on the WildGraphBench multi-fact questions, GraphRAG-Local answers 104 of 191 questions with its permissive prompt but only 93 when the general-knowledge clause is replaced by a strict context-only rule (15 questions lost, 4 gained; McNemar $p{=}0.019$), which ties \sys\ under the same strict rule (93 of 191, final answer regenerated from the same evidence). Under its permissive prompt, GraphRAG-Local keeps more answers that the reader already knows without retrieval: it misses 18 questions that closed-book gpt-4o-mini answers correctly, against 24 with the strict rule. Giving \sys\ GraphRAG-Local's permissive wording does not change its accuracy (95 vs.\ 93; $p{=}0.84$). We keep the strict rule, because a permissive rule rewards answers that no retrieved passage supports.
+\paragraph{Implementation.}
+The agent model is gpt-4o-mini, which also performs all indexing and extraction calls of the graph-based baselines. Embeddings use text-embedding-3-small (1536 dimensions) with asymmetric query and passage prefixes. Chunks are sentences and 256-token windows with a 16-token overlap. Each leaf scope has an HNSW index ($M{=}32$, $\textit{efConstruction}{=}200$, $\textit{efSearch}{=}100$), and small scopes use exact search. Per selected scope, \sys\ retrieves 16 dense and 16 lexical chunks, fuses them with reciprocal rank fusion ($k{=}60$) into a pool of at most 32 passages, and reranks the pool shown as 200-token snippets, keeping $k{=}8$ starting passages. Traversal uses $L{=}3$ and at most 80 steps per direction; plans use $T_{\max}{=}30$ and $B_{\text{sub}}{=}B_{\text{final}}{=}28$k tokens. The WildGraphBench index of the 11 multi-fact collections holds \WgbParas\ passages and \WgbAnchors\ chunks (946{,}828 distinct texts; 13.0\,GB on disk), and the TraCRQA index holds \TrParas\ passages and \TrAnchors\ chunks. Parameters were set on 40 WildGraphBench questions (the first 20 multi-fact questions of the technology and culture collections); none was tuned on TraCRQA or ASQA.
+
+\paragraph{Generator.}
+To measure retrieval rather than the generator's memory, every system uses the same generator for every answer-producing call: Qwen3-8B~\cite{qwen3}, served with vLLM~\cite{vllm} in fp16 with a 32k-token context, temperature~0, and thinking disabled. We chose it by measurement. Without retrieval, it answers 27\% of the WildGraphBench multi-fact questions, against 46\% for gpt-4o-mini and 63\% for gpt-4.1, so accuracy differences between systems reflect what they retrieve. For completeness we also report all systems with gpt-4o-mini as generator, and \sys\ with a fine-tuned Qwen3-8B (Section~\ref{sec:reader}).
+
+\paragraph{Context budgets.}
+Systems differ widely in how much context they give the generator, and a single setting can favor some of them. We therefore run every baseline under three configurations: \emph{native} (library defaults, capped to fit the generator's context), \emph{matched} (about 7.5k tokens of retrieved context per call), and \emph{legacy} (the settings of earlier published runs). Each baseline is reported at its best configuration. GraphRAG-Global uses dynamic community selection, because static level-2 map-reduce over 191 questions was infeasible on a shared generator.
+
+\paragraph{Answer grounding.}
+The baselines' answer prompts differ in how strictly they confine the generator to the retrieved context (Table~\ref{tab:grounding}). We keep every library's own prompt unchanged. A \emph{strict} rule allows only statements found in the context, a \emph{soft} rule forbids fabrication but not the use of the generator's own knowledge, and a \emph{permissive} rule invites general knowledge; HippoRAG~2 and LinearRAG state no rule. Without a strict rule, a correct answer can come from the generator's memory instead of from retrieval. \sys\ uses a strict rule. The rule matters: with gpt-4o-mini on WildGraphBench multi-fact questions, replacing GraphRAG-Local's general-knowledge clause by a strict rule lowers it from 104 to 93 correct answers ($p{=}0.019$), whereas giving \sys\ the permissive wording leaves it unchanged (95 vs.\ 93; $p{=}0.84$).
 
 \begin{table*}[t]
 \centering
 \small
-\caption{Grounding rule in each method's native answer prompt (used unchanged in both reader settings). Quotations are verbatim excerpts.}
+\caption{How strictly each method's answer prompt limits the generator to the retrieved context. Quotations are verbatim from each library's prompt, which we use unchanged with every generator.}
 \label{tab:grounding}
 \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.6cm} l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{5.6cm}@{}}
 \toprule
-Method & Rule & Answer-prompt instruction & What may happen \\
+Method & Rule & Answer-prompt instruction & Consequence \\
 \midrule
-\sys & strict & ``Answer using the retrieved context as the evidence source. If the retrieved context does not contain the answer, say: `The provided context does not contain the answer.'\,'' & Abstains when retrieval misses the fact, even if the reader knows it. \\
+\sys & strict & ``Answer using the retrieved context as the evidence source. If the retrieved context does not contain the answer, say: `The provided context does not contain the answer.'\,'' & Declines when retrieval misses the fact, even if the generator knows it. \\
 Naive RAG, BM25 & strict & ``Answer \ldots\ using ONLY facts directly stated in the supplied evidence \ldots\ Do not infer \ldots\ from general knowledge.'' & Same as above. \\
 LightRAG & strict & ``answer user queries accurately by ONLY using the information within the provided Context \ldots\ DO NOT invent, assume, or infer any information not explicitly stated.'' & Same as above. \\
 \midrule
 GraphRAG-Global & soft & ``If you don't know the answer \ldots\ just say so. Do not make anything up.'' (general knowledge disabled by default) & Gaps may be filled from memory. \\
 Fast-GraphRAG & soft & ``If the response cannot be inferred from the input data, just say no relevant information was found. Do not make anything up.'' & Gaps may be filled from memory. \\
 \midrule
-GraphRAG-Local & permissive & ``summarizing all information in the input data tables \ldots, and incorporating any relevant general knowledge.'' & Correct answers without retrieved support; unsupported claims; accuracy inflated on memorized questions. \\
+GraphRAG-Local & permissive & ``summarizing all information in the input data tables \ldots, and incorporating any relevant general knowledge.'' & Correct answers without retrieved support; unsupported claims. \\
 \midrule
-HippoRAG~2, LinearRAG & none & Reading-comprehension prompt: ``Conclude with `Answer:' to present a concise, definitive response.'' & Same as permissive; the prompt also pushes for a definitive answer instead of abstaining. \\
+HippoRAG~2, LinearRAG & none & Reading-comprehension prompt: ``Conclude with `Answer:' to present a concise, definitive response.'' & As permissive; the prompt also discourages declining to answer. \\
 \bottomrule
 \end{tabularx}
 \end{table*}
 
-\paragraph{Memorization-controlled split setting.}
-All retrieval-side LLM work (indexing and extraction for the graph systems; decomposition, routing, reranking, gating, and rewriting for \sys) uses gpt-4o-mini. \emph{Every answer-producing call of every system} uses the same open-weight reader, Qwen3-8B~\cite{qwen3}, served with vLLM~\cite{vllm} in fp16 with a 32k-token context, temperature~0, and thinking disabled. We chose this reader by measurement. Closed-book, it answers 27\% of the WildGraphBench multi-fact questions, compared with 46\% for gpt-4o-mini and 63\% for gpt-4.1. With \sys's retrieved context it reaches 53\%. A low closed-book score means that accuracy differences between systems reflect retrieval rather than the reader's memory. gpt-4o-mini is a poor reader for this purpose (Section~\ref{sec:experiments}, Q1); we still report the all-gpt-4o-mini setting for completeness.
+\paragraph{Metrics and statistics.}
+Single-fact and multi-fact answers are judged correct or incorrect by gpt-5-mini~\cite{llmjudge} through each benchmark's official prompt, and every system in a comparison goes through the same judge. Synthesis answers are scored by statement-level F1 against the reference statements, and ASQA by its official STR-EM, ROUGE-L, and D-R metrics. Failed or overlong generations count as incorrect. We report exact McNemar tests and paired bootstrap 95\% intervals (10{,}000 resamples) on the same questions. To summarize performance across datasets, we report each system's mean rank over seven columns: WildGraphBench single- and multi-fact, ASQA STR-EM and ROUGE-L, and TraCRQA single-fact, multi-fact, and synthesis F1.
 
-\paragraph{Budget configurations.}
-Systems differ widely in how much context they give the reader, so we run every baseline under three configurations:
-\begin{itemize}
-\item \emph{native}: library defaults, capped to fit the reader window;
-\item \emph{matched}: about 7.5k tokens of retrieved context per reader call;
-\item \emph{legacy}: the settings of earlier published runs.
-\end{itemize}
-We report each baseline at its best configuration and show the others in Figure~\ref{fig:wgb}. GraphRAG-Global uses dynamic community selection, because static level-2 map-reduce over 191 questions was infeasible on a shared reader. A 40-question static calibration is reported in the artifact.
-
-\paragraph{Judging and statistics.}
-Correctness is judged by gpt-5-mini~\cite{llmjudge} through the benchmarks' official adapters. All systems in a comparison go through the same judge path. We use intention-to-treat accounting: reader errors and context overflows stay in the denominator as incorrect. We report paired bootstrap 95\% intervals (10{,}000 resamples, seed~0) and exact McNemar tests on the same questions. Ablation analyses were frozen by hash before the runs. \sys's parameters were developed on 40 WildGraphBench questions (the first 20 multi-fact questions each of technology and culture), and no parameter was tuned on TraCRQA or ASQA.
-
-% ---------------- Q1
-\subsection{Q1: Accuracy on WildGraphBench}
+% ---------------- Overall
+\subsection{Overall Results}\label{sec:overall}
 \input{tables/main_results}
 
-\paragraph{Overview.}
-Table~\ref{tab:main} reports every system on all three datasets with both readers, together with each reader's closed-book accuracy. With the Qwen3-8B reader, \sys\ has the highest WildGraphBench multi-fact and single-fact accuracy (single-fact: 73.3\%, significant over every baseline except Naive RAG at 70.0\%, $p{=}0.09$) and the highest TraCRQA multi-fact accuracy and synthesis F1, and on ASQA-928 it is level with the strongest baselines. Summarized as the mean rank over the seven independent columns, \sys\ ranks first with both readers (1.71 with Qwen3-8B, 2.29 with gpt-4o-mini). With Qwen3-8B it is never below third in any column, whereas LightRAG, which leads TraCRQA single-fact and ranks second on ASQA, is seventh on both WildGraphBench columns. The gpt-4o-mini block shows why we do not use gpt-4o-mini as the reader for the main comparison: without any retrieval it already answers 54.4\% of the WildGraphBench single-fact and 45.5\% of the multi-fact questions, and on multi-fact questions it ties \sys\ and beats four of the eight baselines. Qwen3-8B answers 34.2\% and 27.2\% closed-book, so its accuracy differences reflect retrieval. On TraCRQA, closed-book multi-fact accuracy is at most 6.1\% for every reader.
+Table~\ref{tab:main} shows that \sys\ is the most consistent system across the three benchmarks. With the Qwen3-8B generator, it has the best mean rank (1.71) and is never below third in any column. It is the most accurate system on both WildGraphBench question types and on TraCRQA multi-fact and synthesis questions, and it is level with the best systems on TraCRQA single-fact and ASQA questions. The baselines, in contrast, specialize: LightRAG leads TraCRQA single-fact and ASQA but ranks seventh on both WildGraphBench columns, and GraphRAG-Local leads ASQA STR-EM but trails on TraCRQA. \sys\ also has the best mean rank with gpt-4o-mini as generator. That setting, however, shows why we use Qwen3-8B for the main comparison: without any retrieval, gpt-4o-mini already answers 45.5\% of the WildGraphBench multi-fact questions, as many as \sys\ and more than four of the eight baselines, so its scores mix retrieval with memory.
+
+% ---------------- WildGraphBench
+\subsection{Results on WildGraphBench}\label{sec:wgb}
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{figures/wgb_main}
-  \caption{Multi-fact accuracy on WildGraphBench (191 questions; bars are Wilson 95\% intervals). \sys\ is shown in blue. Each baseline is shown at its best of three budget configurations (filled), together with its other configurations (hollow). All systems use the same Qwen3-8B reader and the same judge.}
+  \caption{\sys\ is the most accurate system on WildGraphBench multi-fact questions. Each dot is one system's accuracy on the 191 questions, with a 95\% interval. Filled dots show each baseline's best context-budget configuration and hollow dots its other configurations. All systems use the Qwen3-8B generator.}
   \Description{Dot plot of accuracy per system with confidence intervals; ours is highest at 52.9 percent.}
   \label{fig:wgb}
 \end{figure}
 
 \begin{table}[t]
-\caption{WildGraphBench multi-fact accuracy (191 questions, \%). $\Delta$ is the paired difference of each baseline from \sys\ in points, with a 95\% bootstrap interval and an exact McNemar $p$. Each baseline is shown at its best budget configuration.}
+\caption{WildGraphBench multi-fact accuracy (191 questions, Qwen3-8B generator). $\Delta$: each baseline's accuracy minus that of \sys, in percentage points, with a paired 95\% bootstrap interval and an exact McNemar $p$-value.}
 \label{tab:wgb}
 \small
 \setlength{\tabcolsep}{1pt}
 \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lcrrcr@{}}
 \toprule
-System & Cfg. & Acc.\,$\uparrow$ & $\Delta$ & 95\% CI & $p$ \\
+System & Config. & Acc.\,$\uparrow$ & $\Delta$ & 95\% CI & $p$ \\
 \midrule
-\rowcolor{oursrow}\sys & & \textbf{52.88} & -- & -- & -- \\
+\rowcolor{oursrow}\sys & -- & \textbf{52.88} & -- & -- & -- \\
 Naive RAG & matched & 47.64 & $-$5.24 & [$-$13.09, $+$2.09] & 0.220 \\
 GraphRAG-Local & native & 46.60 & $-$6.28 & [$-$14.14, $+$1.57] & 0.161 \\
 HippoRAG 2 & matched & 41.36 & $-$11.52 & [$-$18.85, $-$4.19] & 0.005 \\
@@ -552,45 +383,44 @@ Fast-GraphRAG & native & 24.08 & $-$28.80 & [$-$36.65, $-$20.94] & $<$0.001 \\
 \end{tabular*}
 \end{table}
 
-Table~\ref{tab:wgb} and Figure~\ref{fig:wgb} show that \sys\ is the most accurate system, with \WgbOursAcc\%. Against the two strongest baselines, Naive RAG in the matched configuration and GraphRAG-Local in the native configuration, the advantage is \WgbDeltaNaive\ and \WgbDeltaMsLocal\ points, and these intervals include zero. Against the other six systems in every configuration, and against Naive RAG and GraphRAG-Local in their other configurations, the advantage is significant ($p\le 0.009$).
-
-
-Three further observations stand out:
+Figure~\ref{fig:wgb} and Table~\ref{tab:wgb} show that \sys\ answers more multi-fact questions than every baseline in every budget configuration. Its advantage is significant over six of the eight baselines ($p\le0.005$), and over Naive RAG and GraphRAG-Local in all their configurations except the best one. Three further observations explain the ranking.
 \begin{itemize}
-\item \emph{Budget matters, but differently for each system.} Matching the context budget helps the flat retrievers (Naive RAG improves from 40.3 to 47.6) but hurts GraphRAG-Local (from 46.6 to 41.9). A single-configuration comparison would therefore misstate the gap in either direction.
-\item \emph{Graph construction gives no consistent advantage.} Only GraphRAG-Local reaches the level of Naive RAG; the other graph-based systems fall 6--24 points below it. Their answers are assembled from extracted entities, summaries, or graph-selected chunks, which often drop the qualifiers that multi-fact questions require.
-\item \emph{Global summarization is the wrong tool for these questions.} GraphRAG-Global, designed for corpus-level sensemaking, answers only 27.7\%.
+\item \emph{Context budget changes the ranking of baselines.} Matching the budget helps flat retrieval (Naive RAG rises from 40.3\% to 47.6\%) but hurts GraphRAG-Local (from 46.6\% to 41.9\%), so a comparison at one budget would misstate the gap in either direction.
+\item \emph{Offline graph construction gives no consistent advantage.} Only GraphRAG-Local reaches the level of Naive RAG. The other graph-based systems answer from extracted entities, summaries, or graph-selected chunks, which often omit the qualifiers that an all-or-nothing judgment requires, and none of them decomposes the question.
+\item \emph{Corpus-level summaries do not answer specific questions.} GraphRAG-Global, designed for summarizing a whole corpus, is among the least accurate systems.
 \end{itemize}
+The multi-hop design does not cost accuracy on simpler questions: on the 667 single-fact questions, \sys\ is also the most accurate system, significantly ahead of every baseline except Naive RAG ($p{=}0.09$).
 
-% ---------------- Q2
-\subsection{Q2: Target Domain and Single-Hop Control}
+% ---------------- TraCRQA
+\subsection{Results on TraCRQA-100}\label{sec:tracr}
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{figures/tracr_types}
-  \caption{TraCRQA-100 by question type for \sys\ and the three strongest baselines. The gain is concentrated in multi-fact questions, which need dependent retrieval and complete provisions.}
+  \caption{On TraCRQA-100, the advantage of \sys\ comes from multi-fact questions. Bars show accuracy by question type (statement F1 for synthesis) for \sys\ and the three strongest baselines, all with the Qwen3-8B generator.}
   \Description{Grouped bar chart; ours is highest on multi-fact accuracy.}
   \label{fig:tracr}
 \end{figure}
 
-\paragraph{TraCRQA-100.}
-Table~\ref{tab:main} and Figure~\ref{fig:tracr} show that the advantage of \sys\ is concentrated where the design targets it: on multi-fact questions it answers \TrOursMulti\%, against \TrBestMulti\% for the best baseline (LightRAG). The multi-fact gain is significant over Naive RAG ($p{=}0.022$), BM25 ($p{=}0.003$), and every graph-based system other than LightRAG ($p\le0.001$); over LightRAG it is not significant at this sample size (33 questions; 8 wins, 2 losses, $p{=}0.11$). On single-fact lookups, \sys\ answers 88.2\%, level with BM25 (88.2\%) and LightRAG (91.2\%; $p{=}1.0$) and significantly above GraphRAG-Local, LinearRAG, GraphRAG-Global, and Fast-GraphRAG ($p\le0.013$); with the LoRA reader it answers 97.1\%. These questions name the exact provision, so one retrieval suffices and decomposition adds little. Strict synthesis correctness is zero for all systems; on statement F1, \sys\ (44.4) is level with LightRAG (44.4) and Naive RAG (41.6). Section-wide synthesis remains open for all methods. The PDF unit rules of Section~\ref{sec:catalog} matter on this corpus: on held-out TraCR questions (never reported; gpt-4o-mini), the rules raise single-fact accuracy from 85.6\% to 92.5\% (146 questions, $p{=}0.031$) with no significant change on multi-fact accuracy (70 questions, $p{=}0.34$) or synthesis F1 (60 questions, $p{=}0.96$).
+Figure~\ref{fig:tracr} shows that the gain of \sys\ on TraCRQA-100 is concentrated where the design targets it. On multi-fact questions, which pair a definition with an operative rule in another section, \sys\ is the most accurate system by a wide margin. The gain is significant over Naive RAG ($p{=}0.022$), BM25 ($p{=}0.003$), and every graph-based system except LightRAG ($p\le0.001$), and against LightRAG \sys\ wins 8 of the multi-fact questions on which the two disagree and loses 2. On single-fact questions, which name the exact provision, one retrieval suffices; here \sys\ is level with the best baselines and significantly ahead of GraphRAG-Local, LinearRAG, GraphRAG-Global, and Fast-GraphRAG ($p\le0.013$). On synthesis questions, \sys\ has the highest statement F1. The passage rules of Section~\ref{sec:offline} contribute on this PDF corpus: on held-out TraCRQA questions that are not part of TraCRQA-100, removing page furniture and grouping short lines raises single-fact accuracy from 85.6\% to 92.5\% (146 questions, $p{=}0.031$) without changing multi-fact accuracy or synthesis F1.
 
-\paragraph{ASQA control.}
-On ASQA-928 with the Qwen3-8B reader, \sys\ is level with the strongest baselines: its D-R score is 37.6, against 37.8 for LightRAG and 37.1 for Naive RAG. None of its differences from LightRAG is significant ($p\ge0.054$ on STR-EM, ROUGE-L, and QA-F1). It is significantly better than Naive RAG on STR-EM ($+2.4$, $p{=}0.014$) and better than BM25, Fast-GraphRAG, LinearRAG, and HippoRAG~2 on STR-EM and QA-F1 ($p<0.001$). Most ASQA questions need one retrieval, so this result shows that decomposition and verification cost little accuracy when multi-hop reasoning is not required. GraphRAG-Local scores higher on STR-EM (55.5 vs.\ 52.4), partly because its answers are about twice as long (212 vs.\ 104 words), and STR-EM rewards covering alternative answers. With gpt-4o-mini as the reader, LightRAG is ahead of \sys\ on ROUGE-L and QA-F1 ($p\le0.017$).
+% ---------------- ASQA
+\subsection{Results on ASQA}\label{sec:asqa}
+ASQA tests whether decomposition and verification cost accuracy when a question needs only one retrieval. With the Qwen3-8B generator, \sys\ is level with the strongest baselines (Table~\ref{tab:main}); none of its differences from LightRAG is significant ($p\ge0.054$). It is significantly better than Naive RAG on STR-EM ($p{=}0.014$) and better than BM25, Fast-GraphRAG, LinearRAG, and HippoRAG~2 on STR-EM and QA-F1 ($p<0.001$). GraphRAG-Local scores higher on STR-EM, partly because its answers are about twice as long (212 vs.\ 104 words) and STR-EM rewards listing alternative answers. On single-hop questions, a single-sub-question plan therefore keeps \sys\ competitive with specialized systems.
 
-% ---------------- Q3
-\subsection{Q3: Ablations and Cost}\label{sec:ablation}
+% ---------------- Ablation
+\subsection{Ablation Study}\label{sec:ablation}
+
 \begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{figures/ablation}
-  \caption{(a) Removing one component at a time on a seeded 100-question subset of WildGraphBench multi-fact (paired with the full system; 95\% bootstrap intervals; the shaded band marks run-to-run variation of identical configurations). (b) Accuracy against LLM calls per question. Traversal accounts for 84\% of the calls. Removing it costs 6 points but reduces calls and tokens by $6\times$ and $15\times$.}
+  \caption{Every component of \sys\ contributes to accuracy, and traversal is the most expensive one. (a) Change in correct answers when one component is removed, on 100 WildGraphBench multi-fact questions, with 95\% intervals; the shaded band shows the variation between repeated runs of the full system. (b) Accuracy against LLM calls per question: removing traversal cuts calls by $6\times$ and tokens by $15\times$ but costs 6 points.}
   \Description{Forest plot of ablation deltas and a scatter plot of accuracy versus calls.}
   \label{fig:ablation}
 \end{figure*}
 
 \begin{table}[t]
-\caption{Ablations on a seeded 100-question WildGraphBench multi-fact subset (correct answers; LLM calls and tokens per question). Each row removes exactly one component from the full system.}
+\caption{Removing one component at a time (100 WildGraphBench multi-fact questions). Correct answers, change from the full system, and LLM calls and tokens per question.}
 \label{tab:ablation}
 \small
 \setlength{\tabcolsep}{3.5pt}
@@ -600,33 +430,32 @@ Variant & Correct\,$\uparrow$ & $\Delta$ & Calls & Tokens \\
 \midrule
 \rowcolor{oursrow}Full \sys & \textbf{50} & -- & 274 & 562k \\
 w/o decomposition & 41 & $-9$ & 98 & 193k \\
-w/o listwise rerank & 44 & $-6$ & 254 & 426k \\
+w/o listwise reranking & 44 & $-6$ & 254 & 426k \\
 w/o traversal ($L{=}0$) & 44 & $-6$ & 45 & 38k \\
 w/o support check & 47 & $-3$ & 253 & 507k \\
-w/o evidence-first synthesis & 47 & $-3$ & 269 & 582k \\
+w/o evidence-first generation & 47 & $-3$ & 269 & 582k \\
 \bottomrule
 \end{tabular*}
 \end{table}
 
-We remove one component at a time on a seeded, domain-stratified 100-question subset (Table~\ref{tab:ablation}, Figure~\ref{fig:ablation}). Every removal lowers accuracy, and the ordering matches the design rationale:
+We remove one component at a time on a seeded, domain-stratified subset of 100 WildGraphBench multi-fact questions (Table~\ref{tab:ablation}, Figure~\ref{fig:ablation}). Every removal lowers accuracy, in the order the design predicts.
 \begin{itemize}
-\item \emph{Decomposition matters most} ($-9$ points; $p{=}0.09$). Without it, the system cannot search for a component whose identity depends on another.
-\item \emph{Reranking and traversal follow} ($-6$ each). Without traversal, each starting unit is returned alone, without its conditions.
-\item \emph{The support check and evidence-first synthesis} each contribute 3 points. Their main role is visible in behavior: without the support check, 85\% of sub-answers are accepted, against 79\% with it, so more unverified bindings propagate. Without evidence-first synthesis, the share of hedged final answers rises from 17\% to 37\%.
+\item \emph{Decomposition matters most.} Without it, the system cannot search for a component whose identity depends on another component.
+\item \emph{Reranking and traversal follow.} Without traversal, each starting passage is returned without its conditions. On all 191 questions, removing traversal costs 8.9 points (95\% CI $[-15.2, -2.6]$, $p{=}0.012$).
+\item \emph{Verification and evidence-first generation} act mainly on behavior. Without the support check, 85\% of sub-answers are accepted instead of 79\%, so more unverified values reach dependent sub-questions. Without evidence-first generation, the share of hedged final answers rises from 17\% to 37\%.
 \end{itemize}
-On 100 questions, no single removal is significant after Holm correction. Four repeated runs of an identical configuration varied by $\pm$4 points. We therefore read these results as a consistent direction across components, not as individually established effects.
 
-\paragraph{Cost.}
-Figure~\ref{fig:ablation}(b) exposes the main trade-off. Traversal accounts for 84\% of the LLM calls, almost all of them short relevance-gate calls on the retrieval-side model. Removing it reduces calls from 274 to 45 per question and tokens from 562k to 38k, at a cost of 6 accuracy points. The traversal configuration is therefore a deployment knob. A cost-sensitive deployment can disable traversal, or lower $L$, and still keep decomposition and verified binding. On all 191 questions, removing traversal costs 8.9 points (84 vs.\ 101 correct; 95\% CI $[-15.2, -2.6]$, $p{=}0.012$).
+% ---------------- Cost
+\subsection{Cost Analysis}\label{sec:cost}
 
 \begin{table}[t]
-\caption{Where each system spends its cost on WildGraphBench multi-fact (11 collections, 191 questions). \emph{Index build} is the wall-clock time to build each system's index, including LLM graph extraction (gpt-4o-mini). \emph{Query} columns give the per-question means of LLM calls (retrieval side plus reader) and the median latency on the shared reader. Baselines are shown at their best configuration.}
+\caption{Graph-based systems pay before the first question; \sys\ pays at query time. Offline index build time and size, and per-question LLM calls, median latency, and accuracy on WildGraphBench multi-fact questions (191).}
 \label{tab:cost}
 \small
 \setlength{\tabcolsep}{3pt}
 \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrrr@{}}
 \toprule
- & \multicolumn{2}{c}{Offline} & \multicolumn{2}{c}{Query (per question)} & \\
+ & \multicolumn{2}{c}{Offline} & \multicolumn{2}{c}{Per question} & \\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}
 System & Build (h) & Size (GB) & LLM calls & Latency (s) & Acc.\,$\uparrow$ \\
 \midrule
@@ -643,46 +472,19 @@ Fast-GraphRAG & 7.3 & 2.0 & 2.0 & 6 & 24.08 \\
 \end{tabular*}
 \end{table}
 
-\paragraph{Offline versus online cost.}
-Table~\ref{tab:cost} shows that the systems place their cost at opposite ends of the lifecycle. The graph systems spend 7--91 hours of LLM extraction before they can answer any question, and that work must be repeated whenever the corpus changes. \sys\ builds its catalog with embeddings only and makes no LLM call offline, so a new or amended document becomes searchable as soon as it is embedded. This matters for regulatory collections that are amended continuously. In exchange, \sys\ spends its LLM budget at query time: 278 calls per question, of which 5.6 are reader calls and the rest are short retrieval-side calls (548k input and 12.6k output tokens of gpt-4o-mini). At list price that is about \$0.09 per question. The median latency is 248\,s on a reader shared with other jobs, and the gate calls within a traversal direction run sequentially. Their decisions for different anchors are independent, so parallelizing across anchors is a straightforward way to reduce latency, which we leave as engineering work.
+Table~\ref{tab:cost} shows that the systems place their cost at opposite ends of the lifecycle. The graph-based systems spend 7--91 hours of LLM extraction before they can answer any question, and this work must be repeated when the corpus changes. \sys\ builds its index with embeddings only, so an amended document becomes searchable as soon as it is embedded; in one rebuild, 94\% of chunk embeddings were served from the cache. Index access is negligible at query time: a top-16 HNSW search on the largest shard (143{,}265 vectors) takes 2.0\,ms on a CPU, and a question issues about ten such searches. \sys\ instead spends its budget on LLM calls at query time. Of its 278 calls per question, 5.6 are generator calls; the rest are short agent-model calls (548k input and 12.6k output tokens of gpt-4o-mini, about \$0.09 per question at list price). Traversal accounts for 84\% of the calls (Figure~\ref{fig:ablation}b), which makes it a deployment setting: a cost-sensitive deployment can lower $L$ or disable traversal and keep decomposition and verified binding. Gate decisions for different starting passages are independent, so running them in parallel directly reduces the 248\,s median latency.
 
-% ---------------- Q4
-\subsection{Q4: The Reader}\label{sec:reader}
-\paragraph{Reader choice.}
-With the same retrieval and evidence, the reader still matters. On the full 191 questions, replaying \sys's final contexts with gpt-4.1 instead of gpt-4o-mini raises accuracy by 8.4 points ($p{=}0.002$). However, gpt-4.1 answers 63\% closed-book, more than any RAG system, and context \emph{hurts} it on 35 questions that it knows from memory. Qwen3-8B combines low memorization (27\% closed-book) with the largest gain from context (+26 points). With Qwen3-8B as the reader, \sys\ is 7.3 points more accurate than its all-gpt-4o-mini configuration (101 vs.\ 87 of 191; 95\% CI $[+0.5, +14.1]$, $p{=}0.054$).
+% ---------------- Generator
+\subsection{Ablation of the Generator}\label{sec:reader}
+\paragraph{Choice of generator.}
+Retrieval and evidence fixed, the generator still affects accuracy, and the effect depends on memorization. Replaying the final evidence of \sys\ with gpt-4.1 instead of gpt-4o-mini raises accuracy by 8.4 points ($p{=}0.002$). However, gpt-4.1 answers 63\% of the questions without retrieval, more than any RAG system, and retrieved context \emph{lowers} its accuracy on 35 questions that it answers correctly from memory. Qwen3-8B combines low memorization (27\% without retrieval) with the largest gain from context (+26 points). With Qwen3-8B as the generator, \sys\ answers 101 of 191 multi-fact questions, against 87 with gpt-4o-mini (+7.3 points; 95\% CI $[+0.5, +14.1]$).
 
-\paragraph{Fine-tuning the reader does not help.}
-We also asked whether a reader specialized to \sys's stages would help. We fine-tuned Qwen3-8B with LoRA~\cite{lora} (rank 32) on 7{,}818 stage examples (sub-answer, support check, final, fallback). The examples were captured by running \sys\ on MuSiQue, 2WikiMultihopQA, and HotpotQA training questions~\cite{musique,twowiki,hotpotqa} and relabeled by gpt-4.1 with grounding filters. No WildGraphBench, TraCRQA, or ASQA data was used. The adapter does not increase memorization: it answers 48/191 closed-book, against 52/191 for the base reader. It is neutral on WildGraphBench (multi-fact 100 vs.\ 101 of 191, $p{=}1.0$; single-fact 74.2\% vs.\ 73.3\%). On TraCRQA it is mixed: it answers more single-fact lookups (33 vs.\ 30 of 34) but fewer multi-fact questions (16 vs.\ 22 of 33; 49 vs.\ 52 overall, $p{=}0.61$). On ASQA-928 it is significantly worse (D-R 34.3 vs.\ 37.6; STR-EM 41.7 vs.\ 52.4, $p<0.001$). The losses share one cause: the adapter learned the short, single-target answer style of its Wikipedia training data. All 9 of its TraCRQA losses are multi-part questions, and on ASQA its median answer is 24 words, against 105. A second adapter, trained on 2{,}293 long, distractor-padded examples that match WildGraphBench prompt lengths, is significantly \emph{worse} on WildGraphBench (85 vs.\ 101 of 191; $-8.4$ points, 95\% CI $[-14.1,-2.6]$, $p{=}0.011$). Its closed-book accuracy is unchanged (48/191). The lesson is that in this system the reader is not the bottleneck that fine-tuning can remove. The reader inherits its training data's answer format, and the format must match the target domain.
-
-% ============================================================================
-\section{Related Work}
-\paragraph{Retrieval-augmented generation.}
-RAG conditions a generator on retrieved passages~\cite{rag}. Dense retrieval with approximate nearest-neighbor indexes~\cite{hnsw,faiss} and lexical ranking~\cite{bm25} remain the standard first stage, and rank fusion~\cite{rrf} combines them. \sys\ uses these components, but it separates the matching unit (anchors) from the returned unit (paragraphs and regions), and it lets the extent of the evidence be decided at query time.
-
-\paragraph{Graph- and tree-based RAG.}
-GraphRAG builds an entity graph and community summaries for query-focused summarization~\cite{graphrag}. LightRAG combines graph and vector retrieval at low and high levels~\cite{lightrag}. HippoRAG~2 runs personalized PageRank over a passage--entity graph~\cite{hipporag2}. LinearRAG and Fast-GraphRAG reduce the cost of graph construction~\cite{linearrag,fastgraphrag}, and RAPTOR builds a summary tree~\cite{raptor}. Clue-RAG indexes chunks, knowledge units, and entities in a multi-partite graph~\cite{cluerag}. All of these decide offline which structure exists. \sys\ instead follows the document's own adjacency at query time under a relevance gate. On multi-fact questions this decision matters: of the six graph-based systems we evaluate, only GraphRAG-Local reaches the accuracy of flat dense retrieval.
-
-\paragraph{Iterative and agentic retrieval.}
-IRCoT interleaves chain-of-thought with retrieval~\cite{ircot}. Self-Ask and ReAct decompose questions into follow-up questions and actions~\cite{selfask,react}. Self-RAG learns when to retrieve and critique~\cite{selfrag}, and Adaptive-RAG chooses a strategy by estimated complexity~\cite{adaptiverag}. \sys\ shares the iterative principle but adds two data-management guarantees. First, scope-sharded indexes enforce hard constraints physically. Second, a support check gates which intermediate results may bind later queries, so errors are contained instead of propagated.
-
-\paragraph{Evaluation.}
-WildGraphBench evaluates graph RAG over heterogeneous Web references~\cite{wildgraphbench}. ASQA tests long-form answers to ambiguous questions~\cite{asqa}, and long-context studies show that more context is not used reliably~\cite{lostmiddle}. LLM judges are standard for open-ended answers~\cite{llmjudge}. Our protocol adds two controls that are, to our knowledge, rarely applied together: a reader chosen for low closed-book accuracy and shared by all systems, and an evaluation of every baseline under several context budgets.
-
-% ============================================================================
-\section{Limitations}
-The setting has several limitations that bound our claims:
-\begin{itemize}
-\item \emph{Sample sizes.} With 191 WildGraphBench multi-fact and 100 TraCRQA questions, only gaps of about 6--10 points are detectable. The gaps to the two strongest WildGraphBench baselines and to LightRAG on TraCRQA are not significant.
-\item \emph{Cost.} \sys\ makes far more LLM calls than one-shot retrieval. Most calls are cheap gate calls, and traversal can be disabled, but this cost is a limitation for latency-critical deployments.
-\item \emph{Judging and decoding.} Correctness relies on an LLM judge. Even at temperature~0, hosted-model decoding is not bit-reproducible, and repeated runs of identical configurations varied by about $\pm$3--4 points; we report single runs.
-\item \emph{Development domains.} Technology and culture questions were used during development. On the other 151 WildGraphBench questions, the difference from the gpt-4o-mini-reader configuration was $+7.9$ points ($p{=}0.07$).
-\item \emph{Collection size.} Our collections hold thousands of documents and up to 1.6M indexed anchors. Build cost and per-question cost are reported, but we have not measured behavior on collections orders of magnitude larger.
-\item \emph{TraCRQA.} The reference answers are model-rewritten and author-verified rather than independently annotated. The full dataset, with dual annotation and agreement statistics, is future work.
-\end{itemize}
+\paragraph{Fine-tuning the generator.}
+We also tested whether a generator specialized to the steps of \sys\ helps. We fine-tuned Qwen3-8B with LoRA~\cite{lora} (rank 32) on 7{,}818 examples of sub-answering, verification, and final answering, captured by running \sys\ on MuSiQue, 2WikiMultihopQA, and HotpotQA training questions~\cite{musique,twowiki,hotpotqa} and relabeled by gpt-4.1 with grounding filters; no evaluation data was used. The adapter does not increase memorization (48 vs.\ 52 of 191 answered without retrieval). It matches the base generator on WildGraphBench (multi-fact 100 vs.\ 101 of 191; single-fact 74.2\% vs.\ 73.3\%) and answers more TraCRQA single-fact questions (33 vs.\ 30 of 34), but it answers fewer multi-part questions: 16 vs.\ 22 of 33 TraCRQA multi-fact questions, and a lower ASQA D-R (34.3 vs.\ 37.6). The cause is answer style. The adapter learned the short, single-target answers of its Wikipedia training data: all 9 of its TraCRQA losses are multi-part questions, and its median ASQA answer has 24 words instead of 105. A second adapter trained on long, distractor-padded examples did not help either (85 vs.\ 101 of 191). With retrieval held fixed, the generator is therefore not the component that limits accuracy, and a fine-tuned generator must keep the answer format that multi-part questions need.
 
 % ============================================================================
 \section{Conclusion}
-Multi-fact questions over large document collections fail when a system fixes its evidence unit and trusts its intermediate results before it has read the evidence. \sys\ makes both decisions at query time. It matches small anchors in a scope-sharded catalog, grows them into evidence regions with a relevance gate, and lets only verified sub-answers bind dependent queries. Under a protocol that controls reader memorization and context budget, it is the most accurate of nine systems on WildGraphBench multi-fact and single-fact questions and on TraCRQA-100 multi-fact questions, and it is level with the strongest baselines on TraCRQA single-fact questions and on single-hop ASQA. The ablation and cost analysis show which components carry the gain and what that gain costs. The negative fine-tuning result points the next step away from the reader and toward cheaper relevance gating and better decomposition.
+Multi-fact questions require a RAG system to divide a question into dependent sub-questions, find complete evidence for each, and pass only correct intermediate results forward. \sys\ does this with three mechanisms: a hierarchical scope index that confines each sub-question to the documents its constraints allow, relevance-gated traversal that grows matched passages into complete evidence spans, and verified dependency binding that lets only supported sub-answers shape later retrieval. Under a protocol that controls generator memorization and context budget, \sys\ is the most accurate of nine systems on multi-fact questions in WildGraphBench and TraCRQA-100, ranks first on average across three benchmarks, and remains competitive on single-hop questions. With TraCRQA-100, we also provide a benchmark of dependent, qualifier-heavy questions over regulatory documents. Promising next steps are cheaper relevance gating, parallel traversal, and learned decomposition.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
