@@ -40,7 +40,10 @@
 \email{anonymous@example.com}
 
 \begin{abstract}
-Questions over large document collections, such as statutes, standards, and regulatory guidance, often ask for several facts that are linked by dependencies and scattered across documents. A correct answer requires retrieving every component, binding the intermediate entities correctly, and keeping enough surrounding text to preserve conditions and exceptions. One-shot retrieval and graph-based retrieval-augmented generation (RAG) systems fix the evidence unit and the retrieval plan before they see any evidence, so they lose components whose location and extent are unknown in advance. We present \sys, an agentic RAG system that treats evidence acquisition as a bounded, verifiable query plan over a hierarchically scoped knowledge base. \sys\ indexes fine-grained anchors (sentences and 256-token windows) that map back to source paragraphs in a hierarchy of jurisdiction- and source-level scopes. At query time its retrieval adapts to the query: it decomposes the question into dependent subqueries, routes each one to the scopes its constraints allow, fuses lexical and dense candidates, reranks them, and grows each anchor into a contiguous evidence region through relevance-gated bidirectional traversal. It checks every intermediate answer against cited evidence before that answer may rewrite a dependent subquery. All systems share the same low-memorization open-weight reader, and every baseline is evaluated under three context-budget configurations. On the 191 multi-fact questions of WildGraphBench (1.54M indexed anchors), \sys\ reaches \WgbOursAcc\% accuracy, averaged over two independent runs. This is the highest of nine systems, and the margin is significant over six of the eight baselines in every configuration. We also introduce TraCRQA-100, a balanced benchmark on transportation-cybersecurity policy documents, on which \sys\ improves multi-fact accuracy from \TrBestMulti\% to \TrOursMulti\%. Ablations and a cost analysis show which components carry the gain and what they cost.
+Multi-fact questions over large document collections, such as statutes and technical standards, require retrieving scattered, dependent facts while preserving their conditions and exceptions. Existing retrieval-augmented generation (RAG) systems fall short in two ways: one-shot and graph-based methods fix evidence boundaries and retrieval structure before execution, while iterative agents propagate errors when unverified intermediate answers rewrite later queries. We present \sys, an agentic RAG system that treats evidence acquisition as a bounded, verifiable query plan over a hierarchically scoped knowledge base, resolving both evidence extent and query dependencies at execution time. Offline, \sys\ organizes documents into jurisdiction- and source-level scopes and indexes fine-grained anchors (sentences and 256-token windows) mapped to source paragraphs. At query time, it decomposes questions into dependent subqueries, routes each under hard scope constraints, and retrieves candidates via hybrid search and listwise reranking. To recover complete provisions without error propagation, \sys\ expands anchors through relevance-gated bidirectional traversal and verifies every intermediate answer against cited evidence before binding it to dependent subqueries. To isolate retrieval quality from reader memorization and context-length effects, we evaluate all nine systems with a shared low-memorization open-weight reader and test every baseline under three context-budget configurations. On the 191 multi-fact questions of WildGraphBench (1.54M anchors), \sys\ achieves \WgbOursAcc\% accuracy (averaged over two independent runs), ranking first overall and significantly outperforming six of eight baselines in every configuration. On TraCRQA-100, our transportation-cybersecurity policy benchmark, \sys\ raises multi-fact accuracy from \TrBestMulti\% to \TrOursMulti\%. Component ablations confirm that decomposition drives the largest accuracy gain (9 points), whereas relevance-gated traversal accounts for 84\% of LLM calls and exposes a direct accuracy-cost trade-off.
+
+
+% Questions over large document collections, such as statutes, standards, and regulatory guidance, often ask for several facts that are linked by dependencies and scattered across documents. A correct answer requires retrieving every component, binding the intermediate entities correctly, and keeping enough surrounding text to preserve conditions and exceptions. One-shot retrieval and graph-based retrieval-augmented generation (RAG) systems fix the evidence unit and the retrieval plan before they see any evidence, so they lose components whose location and extent are unknown in advance. We present \sys, an agentic RAG system that treats evidence acquisition as a bounded, verifiable query plan over a hierarchically scoped knowledge base. \sys\ indexes fine-grained anchors (sentences and 256-token windows) that map back to source paragraphs in a hierarchy of jurisdiction- and source-level scopes. At query time its retrieval adapts to the query: it decomposes the question into dependent subqueries, routes each one to the scopes its constraints allow, fuses lexical and dense candidates, reranks them, and grows each anchor into a contiguous evidence region through relevance-gated bidirectional traversal. It checks every intermediate answer against cited evidence before that answer may rewrite a dependent subquery. All systems share the same low-memorization open-weight reader, and every baseline is evaluated under three context-budget configurations. On the 191 multi-fact questions of WildGraphBench (1.54M indexed anchors), \sys\ reaches \WgbOursAcc\% accuracy, averaged over two independent runs. This is the highest of nine systems, and the margin is significant over six of the eight baselines in every configuration. We also introduce TraCRQA-100, a balanced benchmark on transportation-cybersecurity policy documents, on which \sys\ improves multi-fact accuracy from \TrBestMulti\% to \TrOursMulti\%. Ablations and a cost analysis show which components carry the gain and what they cost.
 \end{abstract}
 
 \maketitle
@@ -61,34 +64,208 @@ Questions over large document collections, such as statutes, standards, and regu
 
 % ============================================================================
 \section{Introduction}
-% Part 1: task, application, target metric
-Organizations increasingly ask natural-language questions over large, heterogeneous document collections. Examples are statutes and administrative codes, technical standards, and regulatory guidance. In our motivating setting, transportation agencies must determine which cybersecurity obligations apply to them. A typical question is: \emph{How does Virginia's computer-crime statute define a ``computer'', and what conduct does the operative section make a Class~6 felony?} Answering it requires two facts from two sections of the code. The second fact can be found only after the first has fixed which statute is meant, and each fact carries conditions that a short passage may cut off. We call such questions \emph{multi-fact} questions. Their answers are correct only if \emph{every} requested component is present and correctly bound. Retrieval-augmented generation (RAG)~\cite{rag} is the standard way to answer questions from a private collection. Multi-fact accuracy is the metric on which current RAG systems are weakest: on the WildGraphBench multi-fact split~\cite{wildgraphbench}, the eight systems we evaluate answer between 20\% and 48\% of questions correctly.
 
-% Part 2: prior methods and the technical challenge
-The difficulty is that the location \emph{and} the extent of the required evidence are unknown until retrieval has started. One-shot RAG embeds the question once and returns a fixed number of fixed-size chunks~\cite{rag,bm25}. It cannot search for a component whose identity depends on another component, and its chunk boundaries can separate a rule from its exception. Graph-based systems address the first problem by building an entity graph offline and traversing it at query time~\cite{graphrag,hipporag2,lightrag,linearrag,fastgraphrag}. However, their extraction step decides offline which relations exist. Their answers are then assembled from entity descriptions, community summaries, or a fixed chunk budget, so a relation that was not extracted, or a qualifier that was summarized away, cannot be recovered at query time. Iterative and agentic methods interleave reasoning with retrieval~\cite{ircot,selfask,react,selfrag,adaptiverag}. They can follow dependencies, but they introduce a new failure mode: an unverified intermediate answer is substituted into the next search, and a wrong binding then propagates silently through the rest of the plan. These approaches share one technical root. \emph{The evidence unit and the trust placed in intermediate results are fixed before the system has seen the evidence.}
+% Part 1: Research problem and motivating application
+Answering natural-language questions over large, heterogeneous 
+document collections, such as statutes, administrative codes, 
+technical standards, and regulatory guidance, often requires 
+integrating information distributed across documents, sections, 
+and organizational hierarchies. In our motivating application, 
+transportation agencies must identify and interpret cybersecurity 
+obligations across jurisdictions and regulatory authorities. 
+Consider the question: \emph{How does Virginia's computer-crime 
+statute define a ``computer,'' and what conduct does the operative 
+section make a Class~6 felony?} Answering this question requires 
+retrieving complementary provisions from different sections of 
+the code while preserving their associated conditions and 
+exceptions. More complex questions additionally exhibit 
+dependencies between requested facts, where resolving one fact 
+determines the information required to retrieve another. We refer 
+to these questions as \emph{multi-fact questions}, for which 
+answer correctness depends on recovering and correctly integrating 
+every requested component and its associated qualifiers. Although 
+retrieval-augmented generation (RAG)~\cite{rag} enables question 
+answering over external knowledge bases, multi-fact question 
+answering remains challenging. On the multi-fact split of 
+WildGraphBench~\cite{wildgraphbench}, the eight retrieval baselines 
+evaluated in this work achieve accuracies ranging from approximately 
+24\% to 48\% under a shared reader setting.
 
-% Part 3: our system and why it works
-We present \sys, an agentic RAG system that combines \emph{query-adaptive hierarchical retrieval} over a scoped knowledge base with \emph{evidence traversal} inside the retrieved documents. It is built on a different principle: \emph{evidence is acquired by a bounded, verifiable query plan over a scoped catalog, and both the extent of the evidence and the trust in each intermediate result are decided at query time from the text itself.} Figure~\ref{fig:teaser} contrasts this with one-shot and graph-based retrieval. Four design decisions implement the principle.
+% Part 2: Limitations of existing approaches
+A fundamental challenge in multi-fact question answering is that 
+both the location and the extent of the required evidence may 
+be unknown before query execution. Conventional one-shot RAG 
+systems retrieve a fixed number of predefined text chunks using 
+the original question as the retrieval query~\cite{rag,bm25}. 
+Such approaches may fail to retrieve evidence for individual 
+question components and cannot adapt subsequent retrieval 
+operations to newly acquired information. Moreover, predefined 
+chunk boundaries may separate relevant facts from their 
+associated definitions, conditions, or exceptions.
+
+Graph-based RAG systems organize textual information into graph 
+structures to facilitate relational and multi-hop 
+retrieval~\cite{graphrag,hipporag2,lightrag,linearrag,fastgraphrag}. 
+However, their effectiveness depends on the coverage and 
+granularity of the representations constructed offline. 
+Relationships or qualifiers omitted during graph construction 
+or summarization may consequently be difficult to recover at 
+query time. Iterative and agentic retrieval approaches interleave 
+retrieval and reasoning~\cite{ircot,selfask,react,selfrag,adaptiverag}, 
+allowing subsequent retrieval operations to depend on intermediate 
+findings. However, incorporating unsupported intermediate findings 
+into subsequent queries can propagate retrieval and reasoning 
+errors across dependent execution steps.
+
+These limitations motivate three complementary requirements for 
+multi-fact question answering over large knowledge bases:
+(i) query-dependent selection of retrieval scopes to restrict 
+the search space;
+(ii) adaptive determination of evidence extent beyond predefined 
+retrieval boundaries; and
+(iii) evidence-supported resolution of dependencies between 
+retrieval operations.
+
+% Part 3: Proposed architecture
+We present \sys, an agentic RAG system that combines 
+\emph{query-adaptive hierarchical retrieval} over a hierarchically 
+scoped knowledge base with \emph{relevance-gated evidence 
+traversal} within retrieved documents. The central design 
+principle of \sys\ is to formulate evidence acquisition as a 
+bounded, data-dependent query execution process that jointly 
+determines where to retrieve, how far to expand the retrieved 
+evidence, and how to formulate subsequent retrieval operations. 
+Rather than fixing the retrieval plan and evidence extent before 
+execution, \sys\ adapts these decisions at query time based on 
+the question constraints and acquired evidence. 
+Figure~\ref{fig:teaser} illustrates this approach in contrast 
+to one-shot and graph-based retrieval.
+
+\sys\ incorporates four complementary mechanisms:
+
 \begin{itemize}
-\item \emph{Scoped multi-granularity catalog.} The catalog indexes small anchors (intact sentences and 256-token windows) for precise matching. It maps every anchor to its source paragraph and every paragraph to a hierarchy of jurisdiction- and source-level scopes. Search can therefore be restricted to exactly the documents a question allows.
-\item \emph{Relevance-gated traversal.} The traversal grows each retrieved anchor into a contiguous evidence region by walking to neighboring paragraphs in both directions while an LLM relevance gate accepts them. The extent of the evidence is decided by its content rather than by a chunk size.
-\item \emph{Dependency-aware decomposition with verified binding.} The question is decomposed into dependent subqueries. A sub-answer may rewrite a later subquery only after a support check has validated it against the evidence it cites, and a rewrite guard keeps the original constraints.
-\item \emph{Evidence-first synthesis.} The final answer is generated from the source passages in document order. Intermediate findings serve only as secondary hints, so a wrong sub-answer cannot override the evidence.
+
+\item \textbf{Scope-aware multi-granularity indexing.}
+The knowledge base is organized into hierarchical scopes based 
+on document provenance, including jurisdiction and source. 
+Fine-grained retrieval anchors, comprising intact sentences 
+and 256-token windows, are indexed and mapped to their parent 
+text units. This organization decouples retrieval granularity 
+from evidence granularity while enabling query-dependent 
+restriction of the search space according to the question's 
+constraints.
+
+\item \textbf{Relevance-gated evidence traversal.}
+Retrieved anchors serve as entry points for bidirectional 
+traversal over adjacent text units within their source documents. 
+An LLM-based relevance gate evaluates whether neighboring units 
+contribute to answering the current subquery. Subject to explicit 
+traversal and token budgets, this mechanism adaptively expands 
+the retrieved evidence beyond predefined chunk boundaries, 
+allowing evidence extent to be determined by its relevance to 
+the subquery.
+
+\item \textbf{Dependency-aware decomposition with verified binding.}
+The original question is decomposed into an ordered plan of 
+potentially dependent subqueries. An intermediate answer may bind 
+a dependency or rewrite a pending subquery only after passing 
+a support check against its cited evidence. Unsupported 
+intermediate answers trigger bounded repair retrieval, while 
+a rewrite guard preserves the original question constraints. 
+These mechanisms are designed to mitigate error propagation 
+across dependent retrieval operations.
+
+\item \textbf{Evidence-first synthesis.}
+The final reader receives retrieved source passages in document 
+order, with intermediate findings supplied as secondary context. 
+This organization prioritizes source evidence over generated 
+interpretations and is designed to reduce the influence of 
+erroneous intermediate findings on final answer generation.
+
 \end{itemize}
-Every step has an explicit bound: subquery count, one repair retrieval per subquery, look-ahead, and token budgets. Every accepted passage keeps its provenance, so a failed answer can be traced to the stage that lost the evidence.
 
-% Part 4: evaluation methodology as a contribution
-Comparing RAG systems fairly is itself non-trivial, and we treat the evaluation protocol as part of the contribution. Two confounders are common in published comparisons. The first is \emph{reader memorization}. A strong commercial reader answers many benchmark questions without retrieval: gpt-4o-mini answers 44\% of the WildGraphBench multi-fact questions closed-book, and gpt-4.1 answers 62\%, more than any RAG system reaches. Differences between retrieval methods are therefore masked by the reader's parametric knowledge. The second is \emph{context budget}: systems differ by an order of magnitude in how much text they pass to the reader. We therefore use the same open-weight reader for all systems, Qwen3-8B~\cite{qwen3}. It answers only 26\% closed-book but gains 25 points from retrieved context. We evaluate every baseline under three budget configurations (native, matched, and legacy) and report each at its best. We use intention-to-treat accounting and paired significance tests throughout.
+The execution process imposes explicit bounds on the number of 
+subqueries, repair retrieval operations, traversal steps, and 
+evidence tokens. These bounds constrain resource consumption, 
+while passage-level provenance and execution traces facilitate 
+the identification of failures arising from retrieval, relevance 
+gating, dependency binding, and answer generation.
 
-% Part 5: results
-On the 191 WildGraphBench multi-fact questions, whose corpus \sys\ indexes as \WgbAnchors\ anchors, \sys\ answers \WgbOursAcc\% correctly on average over two independent runs (\WgbRunA\% and \WgbRunB\%). That is \WgbDeltaNaive\ and \WgbDeltaMsLocal\ points more than the strongest baselines, Naive RAG and GraphRAG-Local (not significant), and 9--26 points more than the other six (significant, $p\le 0.02$). On TraCRQA-100, a new balanced benchmark over \TrDocs\ transportation and cybersecurity policy PDFs, \sys\ raises multi-fact accuracy from \TrBestMulti\% to \TrOursMulti\% and has the highest synthesis statement F1. On ASQA~\cite{asqa}, a single-hop control, it matches the strongest baselines.
+% Part 4: Evaluation methodology
+Comparative evaluation of retrieval systems must account for 
+two important confounding factors: reader memorization and 
+context budget. Readers with substantial parametric knowledge 
+may correctly answer benchmark questions without retrieving 
+the required evidence, obscuring differences between retrieval 
+methods. Similarly, variations in the amount of retrieved context 
+supplied to the reader complicate direct comparisons across 
+systems. To mitigate these effects, we conduct our primary 
+evaluation using a shared open-weight reader, 
+Qwen3-8B~\cite{qwen3}, selected for its comparatively low 
+closed-book accuracy on WildGraphBench and its ability to 
+benefit from retrieved evidence. We further evaluate the 
+baselines under multiple context-budget configurations and 
+report their strongest evaluated configurations. Our evaluation 
+uses intention-to-treat accounting and paired statistical 
+comparisons.
+
+% Part 5: Experimental findings
+On the 191 multi-fact questions of WildGraphBench, whose 
+corpus \sys\ indexes as \WgbAnchors\ retrieval anchors, 
+\sys\ achieves a mean accuracy of \WgbOursAcc\% across two 
+independent runs (\WgbRunA\% and \WgbRunB\%). It numerically 
+outperforms the two strongest baselines, Naive RAG and 
+GraphRAG-Local, by \WgbDeltaNaive\ and \WgbDeltaMsLocal\ 
+percentage points, respectively, although neither improvement 
+is statistically significant. Against the remaining six 
+baselines, \sys\ achieves statistically significant 
+improvements ranging from approximately 9 to 26 percentage 
+points ($p\leq 0.02$) at their strongest evaluated 
+configurations.
+
+We further introduce TraCRQA-100, a balanced, source-linked 
+benchmark over \TrDocs\ transportation and cybersecurity 
+policy PDFs. On this benchmark, \sys\ achieves a multi-fact 
+accuracy of \TrOursMulti\%, compared with \TrBestMulti\% 
+for the strongest baseline, and obtains the highest observed 
+statement-level F1 for synthesis questions under the shared 
+Qwen3-8B reader. On ASQA~\cite{asqa}, which serves as a 
+single-hop control, \sys\ achieves performance competitive 
+with the strongest baselines. Component ablations and cost 
+analysis characterize the contributions of individual 
+mechanisms and their associated computational overhead.
 
 \smallskip\noindent\textbf{Contributions.}
+This work makes the following contributions:
+
 \begin{itemize}
-\item We formulate multi-fact question answering over large document collections as bounded evidence acquisition over a scoped catalog (Section~\ref{sec:problem}).
-\item We design and implement \sys: a scoped multi-granularity catalog, relevance-gated traversal, verified dependency binding, and evidence-first synthesis, all with explicit execution bounds and provenance (Sections~\ref{sec:overview}--\ref{sec:query}).
-\item We contribute an evaluation protocol that controls reader memorization and context budget (Section~\ref{sec:setup}). We also contribute TraCRQA-100, a balanced, source-linked benchmark on transportation-cybersecurity policy documents (Section~\ref{sec:tracrqa}).
-\item We evaluate against eight baselines on three datasets. The evaluation includes a component ablation with a cost analysis, a reader study, and a negative result on reader fine-tuning (Section~\ref{sec:experiments}).
+
+\item We formulate multi-fact question answering over large-scale 
+knowledge bases as a bounded, data-dependent evidence acquisition 
+problem that jointly considers retrieval scope, evidence extent, 
+and dependencies between requested facts 
+(Section~\ref{sec:problem}).
+
+\item We design and implement \sys, a query-adaptive retrieval 
+architecture that integrates hierarchical knowledge organization, 
+scope-aware multi-granularity indexing, relevance-gated evidence 
+traversal, and verified dependency binding with evidence-first 
+synthesis, explicit execution bounds, and provenance tracking 
+(Sections~\ref{sec:overview}--\ref{sec:query}).
+
+\item We introduce TraCRQA-100, a balanced, source-linked 
+benchmark for evaluating single-fact, multi-fact, and synthesis 
+questions over transportation and cybersecurity policy documents 
+(Section~\ref{sec:tracrqa}).
+
+\item We conduct an extensive experimental evaluation against 
+eight retrieval baselines across three datasets using a protocol 
+that accounts for reader memorization and context-budget 
+differences (Section~\ref{sec:setup}). We characterize the 
+accuracy--cost trade-offs through component ablations, reader 
+comparisons, and reader fine-tuning experiments 
+(Section~\ref{sec:experiments}).
+
 \end{itemize}
 
 % ============================================================================
