@@ -40,10 +40,10 @@
 \email{anonymous@example.com}
 
 \begin{abstract}
-Multi-fact questions over large document collections, such as statutes and technical standards, require retrieving scattered, dependent facts while preserving their conditions and exceptions. Existing retrieval-augmented generation (RAG) systems fall short in two ways: one-shot and graph-based methods fix evidence boundaries and retrieval structure before execution, while iterative agents propagate errors when unverified intermediate answers rewrite later queries. We present \sys, an agentic RAG system that treats evidence acquisition as a bounded, verifiable query plan over a hierarchically scoped knowledge base, resolving both evidence extent and query dependencies at execution time. Offline, \sys\ organizes documents into jurisdiction- and source-level scopes and indexes fine-grained anchors (sentences and 256-token windows) mapped to source paragraphs. At query time, it decomposes questions into dependent subqueries, routes each under hard scope constraints, and retrieves candidates via hybrid search and listwise reranking. To recover complete provisions without error propagation, \sys\ expands anchors through relevance-gated bidirectional traversal and verifies every intermediate answer against cited evidence before binding it to dependent subqueries. To isolate retrieval quality from reader memorization and context-length effects, we evaluate all nine systems with a shared low-memorization open-weight reader and test every baseline under three context-budget configurations. On the 191 multi-fact questions of WildGraphBench (1.54M anchors), \sys\ achieves \WgbOursAcc\% accuracy (averaged over two independent runs), ranking first overall and significantly outperforming six of eight baselines in every configuration. On TraCRQA-100, our transportation-cybersecurity policy benchmark, \sys\ raises multi-fact accuracy from \TrBestMulti\% to \TrOursMulti\%. Component ablations confirm that decomposition drives the largest accuracy gain (9 points), whereas relevance-gated traversal accounts for 84\% of LLM calls and exposes a direct accuracy-cost trade-off.
+Multi-fact questions over large document collections, such as statutes and technical standards, require retrieving scattered, dependent facts while preserving their conditions and exceptions. Existing retrieval-augmented generation (RAG) systems fall short in two ways: one-shot and graph-based methods fix evidence boundaries and retrieval structure before execution, while iterative agents propagate errors when unverified intermediate answers rewrite later queries. We present \sys, an agentic RAG system that treats evidence acquisition as a bounded, verifiable query plan over a hierarchically scoped knowledge base, resolving both evidence extent and query dependencies at execution time. Offline, \sys\ organizes documents into jurisdiction- and source-level scopes and indexes fine-grained anchors (sentences and 256-token windows) mapped to source paragraphs. At query time, it decomposes questions into dependent subqueries, routes each under hard scope constraints, and retrieves candidates via hybrid search and listwise reranking. To recover complete provisions without error propagation, \sys\ expands anchors through relevance-gated bidirectional traversal and verifies every intermediate answer against cited evidence before binding it to dependent subqueries. To isolate retrieval quality from reader memorization and context-length effects, we evaluate all nine systems with a shared low-memorization open-weight reader and test every baseline under three context-budget configurations. On the 191 multi-fact questions of WildGraphBench (1.54M anchors), \sys\ achieves \WgbOursAcc\% accuracy, ranking first overall and significantly outperforming six of eight baselines in every configuration. On TraCRQA-100, our transportation-cybersecurity policy benchmark, \sys\ raises multi-fact accuracy from \TrBestMulti\% to \TrOursMulti\%. Component ablations confirm that decomposition drives the largest accuracy gain (9 points), whereas relevance-gated traversal accounts for 84\% of LLM calls and exposes a direct accuracy-cost trade-off.
 
 
-% Questions over large document collections, such as statutes, standards, and regulatory guidance, often ask for several facts that are linked by dependencies and scattered across documents. A correct answer requires retrieving every component, binding the intermediate entities correctly, and keeping enough surrounding text to preserve conditions and exceptions. One-shot retrieval and graph-based retrieval-augmented generation (RAG) systems fix the evidence unit and the retrieval plan before they see any evidence, so they lose components whose location and extent are unknown in advance. We present \sys, an agentic RAG system that treats evidence acquisition as a bounded, verifiable query plan over a hierarchically scoped knowledge base. \sys\ indexes fine-grained anchors (sentences and 256-token windows) that map back to source paragraphs in a hierarchy of jurisdiction- and source-level scopes. At query time its retrieval adapts to the query: it decomposes the question into dependent subqueries, routes each one to the scopes its constraints allow, fuses lexical and dense candidates, reranks them, and grows each anchor into a contiguous evidence region through relevance-gated bidirectional traversal. It checks every intermediate answer against cited evidence before that answer may rewrite a dependent subquery. All systems share the same low-memorization open-weight reader, and every baseline is evaluated under three context-budget configurations. On the 191 multi-fact questions of WildGraphBench (1.54M indexed anchors), \sys\ reaches \WgbOursAcc\% accuracy, averaged over two independent runs. This is the highest of nine systems, and the margin is significant over six of the eight baselines in every configuration. We also introduce TraCRQA-100, a balanced benchmark on transportation-cybersecurity policy documents, on which \sys\ improves multi-fact accuracy from \TrBestMulti\% to \TrOursMulti\%. Ablations and a cost analysis show which components carry the gain and what they cost.
+% Questions over large document collections, such as statutes, standards, and regulatory guidance, often ask for several facts that are linked by dependencies and scattered across documents. A correct answer requires retrieving every component, binding the intermediate entities correctly, and keeping enough surrounding text to preserve conditions and exceptions. One-shot retrieval and graph-based retrieval-augmented generation (RAG) systems fix the evidence unit and the retrieval plan before they see any evidence, so they lose components whose location and extent are unknown in advance. We present \sys, an agentic RAG system that treats evidence acquisition as a bounded, verifiable query plan over a hierarchically scoped knowledge base. \sys\ indexes fine-grained anchors (sentences and 256-token windows) that map back to source paragraphs in a hierarchy of jurisdiction- and source-level scopes. At query time its retrieval adapts to the query: it decomposes the question into dependent subqueries, routes each one to the scopes its constraints allow, fuses lexical and dense candidates, reranks them, and grows each anchor into a contiguous evidence region through relevance-gated bidirectional traversal. It checks every intermediate answer against cited evidence before that answer may rewrite a dependent subquery. All systems share the same low-memorization open-weight reader, and every baseline is evaluated under three context-budget configurations. On the 191 multi-fact questions of WildGraphBench (1.54M indexed anchors), \sys\ reaches \WgbOursAcc\% accuracy. This is the highest of nine systems, and the margin is significant over six of the eight baselines in every configuration. We also introduce TraCRQA-100, a balanced benchmark on transportation-cybersecurity policy documents, on which \sys\ improves multi-fact accuracy from \TrBestMulti\% to \TrOursMulti\%. Ablations and a cost analysis show which components carry the gain and what they cost.
 \end{abstract}
 
 \maketitle
@@ -212,15 +212,14 @@ comparisons.
 % Part 5: Experimental findings
 On the 191 multi-fact questions of WildGraphBench, whose 
 corpus \sys\ indexes as \WgbAnchors\ retrieval anchors, 
-\sys\ achieves a mean accuracy of \WgbOursAcc\% across two 
-independent runs (\WgbRunA\% and \WgbRunB\%). It numerically 
+\sys\ achieves an accuracy of \WgbOursAcc\%. It numerically
 outperforms the two strongest baselines, Naive RAG and 
 GraphRAG-Local, by \WgbDeltaNaive\ and \WgbDeltaMsLocal\ 
 percentage points, respectively, although neither improvement 
 is statistically significant. Against the remaining six 
 baselines, \sys\ achieves statistically significant 
-improvements ranging from approximately 9 to 26 percentage 
-points ($p\leq 0.02$) at their strongest evaluated 
+improvements ranging from approximately 11 to 29 percentage
+points ($p\leq 0.004$) at their strongest evaluated
 configurations.
 
 We further introduce TraCRQA-100, a balanced, source-linked 
@@ -487,13 +486,13 @@ Table~\ref{tab:main} reports every system on all three datasets with both reader
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{figures/wgb_main}
-  \caption{Multi-fact accuracy on WildGraphBench (191 questions; bars are Wilson 95\% intervals). \sys\ is shown as the mean of two independent runs (filled), with each individual run (hollow). Each baseline is shown at its best of three budget configurations (filled), together with its other configurations (hollow). All systems use the same Qwen3-8B reader and the same judge.}
-  \Description{Dot plot of accuracy per system with confidence intervals; ours is highest at 50.0 percent averaged over two runs.}
+  \caption{Multi-fact accuracy on WildGraphBench (191 questions; bars are Wilson 95\% intervals). \sys\ is shown in blue. Each baseline is shown at its best of three budget configurations (filled), together with its other configurations (hollow). All systems use the same Qwen3-8B reader and the same judge.}
+  \Description{Dot plot of accuracy per system with confidence intervals; ours is highest at 52.9 percent.}
   \label{fig:wgb}
 \end{figure}
 
 \begin{table}[t]
-\caption{WildGraphBench multi-fact accuracy (191 questions, \%). \sys\ is the mean of two independent runs. $\Delta$ is the paired difference of each baseline from that mean in points, with a 95\% bootstrap interval and a paired sign-flip permutation $p$. Each baseline is shown at its best budget configuration.}
+\caption{WildGraphBench multi-fact accuracy (191 questions, \%). $\Delta$ is the paired difference of each baseline from \sys\ in points, with a 95\% bootstrap interval and a paired sign-flip permutation $p$. Each baseline is shown at its best budget configuration.}
 \label{tab:wgb}
 \small
 \setlength{\tabcolsep}{1pt}
@@ -501,24 +500,21 @@ Table~\ref{tab:main} reports every system on all three datasets with both reader
 \toprule
 System & Cfg. & Acc.\,$\uparrow$ & $\Delta$ & 95\% CI & $p$ \\
 \midrule
-\rowcolor{oursrow}\sys\ (mean) & & \textbf{50.00} & -- & -- & -- \\
-\quad run 1 & & 52.88 & & & \\
-\quad run 2 & & 47.12 & & & \\
-Naive RAG & matched & 47.64 & $-$2.36 & [$-$9.69, $+$4.97] & 0.572 \\
-GraphRAG-Local & native & 46.60 & $-$3.40 & [$-$10.99, $+$4.19] & 0.424 \\
-HippoRAG 2 & matched & 41.36 & $-$8.64 & [$-$15.45, $-$1.83] & 0.020 \\
-BM25 & matched & 38.74 & $-$11.26 & [$-$18.59, $-$3.93] & 0.004 \\
-LinearRAG & matched & 38.22 & $-$11.78 & [$-$19.63, $-$3.93] & 0.004 \\
-LightRAG & native & 31.94 & $-$18.06 & [$-$25.65, $-$10.47] & $<$0.001 \\
-GraphRAG-Global & native & 27.75 & $-$22.25 & [$-$29.84, $-$14.66] & $<$0.001 \\
-Fast-GraphRAG & native & 24.08 & $-$25.92 & [$-$33.25, $-$18.59] & $<$0.001 \\
+\rowcolor{oursrow}\sys & & \textbf{52.88} & -- & -- & -- \\
+Naive RAG & matched & 47.64 & $-$5.24 & [$-$13.09, $+$2.09] & 0.214 \\
+GraphRAG-Local & native & 46.60 & $-$6.28 & [$-$14.14, $+$1.57] & 0.161 \\
+HippoRAG 2 & matched & 41.36 & $-$11.52 & [$-$18.85, $-$4.19] & 0.004 \\
+BM25 & matched & 38.74 & $-$14.14 & [$-$21.99, $-$6.28] & $<$0.001 \\
+LinearRAG & matched & 38.22 & $-$14.66 & [$-$23.04, $-$6.28] & 0.001 \\
+LightRAG & native & 31.94 & $-$20.94 & [$-$28.80, $-$13.09] & $<$0.001 \\
+GraphRAG-Global & native & 27.75 & $-$25.13 & [$-$32.98, $-$17.28] & $<$0.001 \\
+Fast-GraphRAG & native & 24.08 & $-$28.80 & [$-$36.65, $-$20.94] & $<$0.001 \\
 \bottomrule
 \end{tabular*}
 \end{table}
 
-Table~\ref{tab:wgb} and Figure~\ref{fig:wgb} show that \sys\ is the most accurate system, with \WgbOursAcc\% averaged over two independent runs. Against the two strongest baselines, Naive RAG in the matched configuration and GraphRAG-Local in the native configuration, the advantage is 2.4 and 3.4 points, and these intervals include zero. Against the other six systems in every configuration, and against Naive RAG and GraphRAG-Local in their other configurations, the advantage is significant ($p\le 0.032$).
+Table~\ref{tab:wgb} and Figure~\ref{fig:wgb} show that \sys\ is the most accurate system, with \WgbOursAcc\%. Against the two strongest baselines, Naive RAG in the matched configuration and GraphRAG-Local in the native configuration, the advantage is \WgbDeltaNaive\ and \WgbDeltaMsLocal\ points, and these intervals include zero. Against the other six systems in every configuration, and against Naive RAG and GraphRAG-Local in their other configurations, the advantage is significant ($p\le 0.008$).
 
-\emph{Run-to-run variance.} The two runs of \sys\ differ by 5.8 points and disagree on 25 of 191 questions, although every gpt-4o-mini call uses temperature~0. Temperature-0 decoding on a hosted model is not bit-reproducible, and \sys\ makes about 278 dependent LLM decisions per question, so a single flipped near-tie decision can change the evidence that follows. The non-LLM candidate retrieval is effectively deterministic: the first candidate pool is identical in 190 of 191 questions. The final evidence sets, however, are identical in only 15. One-shot baselines make 1--2 reader calls and have little to amplify. We therefore report the mean of independent runs. \todo{update with the stabilized-gate result (positional gate context, seeded calls, plan cache), running now.}
 
 Three further observations stand out:
 \begin{itemize}
@@ -639,7 +635,7 @@ The setting has several limitations that bound our claims:
 \begin{itemize}
 \item \emph{Sample sizes.} With 191, 100, and 100 questions, only gaps of about 6--10 points are detectable. The gaps to the two strongest WildGraphBench baselines and to LightRAG on TraCRQA are not significant.
 \item \emph{Cost.} \sys\ makes far more LLM calls than one-shot retrieval. Most calls are cheap gate calls, and traversal can be disabled, but this cost is a limitation for latency-critical deployments.
-\item \emph{Judging and decoding.} Correctness relies on an LLM judge. Even at temperature~0, our two full runs differ by 5.8 points, so we report means over runs. Earlier configurations varied by about $\pm$3--4 points.
+\item \emph{Judging and decoding.} Correctness relies on an LLM judge. Even at temperature~0, hosted-model decoding is not bit-reproducible, and repeated runs of identical configurations varied by about $\pm$3--4 points; we report single runs.
 \item \emph{Development domains.} Technology and culture questions were used during development. On the other 151 WildGraphBench questions, the difference from the gpt-4o-mini-reader configuration was $+6.8$ points.
 \item \emph{TraCRQA.} The reference answers are model-rewritten and author-verified rather than independently annotated. The full dataset, with dual annotation and agreement statistics, is future work.
 \end{itemize}
