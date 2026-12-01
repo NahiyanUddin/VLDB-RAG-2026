@@ -2,45 +2,45 @@
 \begin{table*}[t]
 \centering
 \small
-\setlength{\tabcolsep}{4.2pt}
-\caption{Main results (\%, higher is better). Bold: best retrieval system per reader and column. Blank: run in progress.}
+\setlength{\tabcolsep}{3.4pt}
+\caption{Main results (\%, higher is better). Bold: best retrieval system per reader and column. Blank: not computed (see footnotes).}
 \label{tab:main}
-\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}l l rrr rrr rrr@{}}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}l l rrr rrr rrr r@{}}
 \toprule
- & & \multicolumn{3}{c}{WildGraphBench} & \multicolumn{3}{c}{ASQA-100} & \multicolumn{3}{c}{TraCRQA-100} \\
+ & & \multicolumn{3}{c}{WildGraphBench} & \multicolumn{3}{c}{ASQA-928} & \multicolumn{3}{c}{TraCRQA-100} & Avg \\
 \cmidrule(lr){3-5}\cmidrule(lr){6-8}\cmidrule(lr){9-11}
-Reader & System & Avg & SF & MF & STR-EM & ROUGE-L & D-R & SF & MF & Syn F1 \\
+Reader & System & Avg & SF & MF & STR-EM & ROUGE-L & D-R & SF & MF & Syn F1 & rank$\downarrow$ \\
 \midrule
-\multirow{10}{*}{\shortstack[l]{gpt-4o-mini}} & \textit{Closed-book} & 52.45 & 54.42 & 45.55 & 30.67 & 34.52 & 29.19 & 32.35 & 6.06 & 15.76 \\
-\cmidrule(l){2-11}
- & Naive RAG & 67.02 & 72.86 & 46.60 & 44.87 & 37.58 & 37.68 & \textbf{88.24} & 30.30 & 43.62 \\
- & BM25 & 62.35 & 66.87 & 46.60 & 41.00 & 35.12 & 34.15 & 82.35 & 36.36 & 43.89 \\
- & HippoRAG 2 & 61.89 & 68.67 & 38.22 & 35.55 & 11.09 & 17.42 & 85.29 & 6.06 & 16.24 \\
- & LinearRAG & 58.16 & 62.52 & 42.93 & 36.53 & 17.27 & 22.91 & 79.41 & 3.03 & 17.95 \\
- & LightRAG & 54.20 & 58.02 & 40.84 & 50.10 & \textbf{39.86} & \textbf{39.35} & \textbf{88.24} & 39.39 & 32.60 \\
- & GraphRAG-Local & 67.13 & 70.76 & \textbf{54.45} & \textbf{53.10} & 32.98 & 35.21 & 64.71 & 15.15 & 20.89 \\
- & GraphRAG-Global & 57.34 & 59.97 & 48.17 & 40.48 & 26.50 & 25.82 & 44.12 & 0.00 & 14.07 \\
- & Fast-GraphRAG & 40.33 & 43.78 & 28.27 & 36.10 & 32.01 & 30.80 & 29.41 & 3.03 & 12.55 \\
-\cmidrule(l){2-11}
- & \textbf{\sys{}} & \textbf{69.46} & \textbf{76.31} & 45.55 & 49.75 & 36.40 & 35.79 & 85.29 & \textbf{63.64} & \textbf{45.59} \\
+\multirow{10}{*}{\shortstack[l]{gpt-4o-mini}} & \textit{Closed-book} & 52.45 & 54.42 & 45.55 & 32.78 & 34.68 & 30.80 & 32.35 & 6.06 & 15.76 &  \\
+\cmidrule(l){2-12}
+ & Naive RAG & 67.02 & 72.86 & 46.60 & 44.34 & 36.96 & 36.43 & \textbf{88.24} & 30.30 & 43.62 & 2.86 \\
+ & BM25 & 62.35 & 66.87 & 46.60 & 38.90 & 35.36 & 33.54 & 82.35 & 36.36 & 43.89 & 4.00 \\
+ & HippoRAG 2 & 61.89 & 68.67 & 38.22 & 35.46 & 11.95 & 17.99 & 85.29 & 6.06 & 16.24 & 6.43 \\
+ & LinearRAG & 58.16 & 62.52 & 42.93 & 34.70 & 15.37 & 21.00 & 79.41 & 3.03 & 17.95 & 6.86 \\
+ & LightRAG & 54.20 & 58.02 & 40.84 & 51.09 & \textbf{39.68} & \textbf{39.02} & \textbf{88.24} & 39.39 & 32.60 & 3.57 \\
+ & GraphRAG-Local & 67.13 & 70.76 & \textbf{54.45} & \textbf{52.60} & 31.80 & 35.10 & 64.71 & 15.15 & 20.89 & 4.00 \\
+ & GraphRAG-Global & 57.34 & 59.97 & 48.17 & 40.74 & 26.41 & 28.04 & 44.12 & 0.00 & 14.07 & 6.57 \\
+ & Fast-GraphRAG & 40.33 & 43.78 & 28.27 & 36.90 & 32.46 & 31.71 & 29.41 & 3.03 & 12.55 & 7.86 \\
+\cmidrule(l){2-12}
+ & \textbf{\sys{}} & \textbf{69.46} & \textbf{76.31} & 45.55 & 49.54 & 37.09 & 36.65 & 85.29 & \textbf{60.61} & \textbf{47.98} & \textbf{2.29} \\
 \midrule
-\multirow{10}{*}{\shortstack[l]{Qwen3-8B}} & \textit{Closed-book} & 32.63 & 34.18 & 27.23 & 20.48 & 33.57 & 22.03 & 29.41 & 6.06 & 15.16 \\
-\cmidrule(l){2-11}
- & Naive RAG & 65.03 & 70.01 & 47.64 & 48.60 & \textbf{38.75} & 37.73 & 79.41 & 39.39 & 41.65 \\
- & BM25 & 58.16 & 63.72 & 38.74 & 38.45 & 34.73 & 32.22 & 88.24 & 33.33 & 39.61 \\
- & HippoRAG 2 & 61.07 & 66.72 & 41.36 & 34.07 & 12.34 & 18.22 & 70.59 & 6.06 & 29.10 \\
- & LinearRAG & 59.09 & 65.07 & 38.22 & 30.48 & 23.05 & 24.64 & 58.82 & 12.12 & 20.25 \\
- & LightRAG & 39.86 & 42.13 & 31.94 & 49.78 & 37.90 & 36.00 & \textbf{91.18} & 48.48 & 44.41 \\
- & GraphRAG-Local & 59.67 & 63.42 & 46.60 & \textbf{57.05} & 31.57 & 36.63 & 55.88 & 21.21 & 26.86 \\
- & GraphRAG-Global &  & 33.00$^\dagger$ & 27.75 & 28.68 & 19.56 & 19.96 & 38.24 & 3.03 & 12.28 \\
- & Fast-GraphRAG & 33.10 & 35.68 & 24.08 & 38.93 & 34.93 & 32.35 & 29.41 & 3.03 & 9.38 \\
-\cmidrule(l){2-11}
- & \textbf{\sys{}} & \textbf{68.12} & \textbf{73.31} & \textbf{50.00$^\ddagger$} & 52.17 & 37.59 & \textbf{38.84} & 85.29 & \textbf{57.58} & \textbf{45.24} \\
+\multirow{10}{*}{\shortstack[l]{Qwen3-8B}} & \textit{Closed-book} & 32.63 & 34.18 & 27.23 & 20.78 & 33.95 & 23.83 & 29.41 & 6.06 & 15.16 &  \\
+\cmidrule(l){2-12}
+ & Naive RAG & 65.03 & 70.01 & 47.64 & 49.95 & \textbf{38.37} & 37.08 & 79.41 & 39.39 & 41.65 & 2.71 \\
+ & BM25 & 58.16 & 63.72 & 38.74 & 42.70 & 36.68 & 34.27 & 88.24 & 33.33 & 39.61 & 4.14 \\
+ & HippoRAG 2 & 61.07 & 66.72 & 41.36 & 32.31 & 12.03 & 17.11 & 70.59 & 6.06 & 29.10 & 5.57 \\
+ & LinearRAG & 59.09 & 65.07 & 38.22 & 31.54 & 20.18 & 23.08 & 58.82 & 12.12 & 20.25 & 6.29 \\
+ & LightRAG & 39.86 & 42.13 & 31.94 & 54.30 & 37.80 & \textbf{37.77} & \textbf{91.18} & 48.48 & 44.41 & 3.29 \\
+ & GraphRAG-Local & 59.67 & 63.42 & 46.60 & \textbf{55.46} & 30.97 & 34.66 & 55.88 & 21.21 & 26.86 & 4.86 \\
+ & GraphRAG-Global &  & 33.00$^\dagger$ & 27.75 & 28.68$^\dagger$ & 19.56$^\dagger$ & 19.96$^\dagger$ & 38.24 & 3.03 & 12.28 &  \\
+ & Fast-GraphRAG & 33.10 & 35.68 & 24.08 & 38.10 & 34.39 & 32.78 & 29.41 & 3.03 & 9.38 & 7.29 \\
+\cmidrule(l){2-12}
+ & \textbf{\sys{}} & \textbf{68.12} & \textbf{73.31} & \textbf{50.00$^\ddagger$} & 52.36 & 37.60 & 37.56 & 88.24 & \textbf{66.67} & \textbf{44.42} & \textbf{1.71} \\
 \midrule
-\multirow{2}{*}{\shortstack[l]{Qwen3-8B\\+ LoRA}} & \textit{Closed-book} & 34.97 & 37.78 & 25.13 & 17.88 & 30.04 & 20.98 & 32.35 & 3.03 & 12.40 \\
-\cmidrule(l){2-11}
- & \textbf{\sys{}} &  &  & 52.36 & 43.38 & 34.62 & 34.82 & 79.41 & 36.36 & 45.81 \\
+\multirow{2}{*}{\shortstack[l]{Qwen3-8B\\+ LoRA}} & \textit{Closed-book} & 34.97 & 37.78 & 25.13 & 18.85 & 31.60 & 23.53 & 32.35 & 3.03 & 12.40 &  \\
+\cmidrule(l){2-12}
+ & \textbf{\sys{}} & 69.35 & 74.21 & 52.36 & 41.68 & 35.41 & 34.34 & 97.06 & 48.48 & 45.90 &  \\
 \bottomrule
 \end{tabular*}
-\par\smallskip\footnotesize All systems share text-embedding-3-small; gpt-4o-mini performs retrieval-side and indexing calls in every setting, and the reader writes every answer. Judge: gpt-5-mini (WildGraphBench official binary prompt; TraCRQA statement F1 for synthesis). WildGraphBench: accuracy over all 667 single-fact (SF) and 191 multi-fact (MF) questions, unanswered questions counted as wrong; Avg is the accuracy over all 858 questions. ASQA-100: STR-EM, ROUGE-L and D-R. TraCRQA-100: accuracy on 34 SF and 33 MF questions, statement F1 on 33 synthesis questions. Closed-book rows answer without retrieval. $^\dagger$ GraphRAG-Global on a stratified 100-question single-fact subset (full set $\approx$28\,h). $^\ddagger$ MF: mean of two independent runs (52.88, 47.12). Qwen3-8B baselines on WildGraphBench use the better of each method{\textquoteright}s two prompt configurations (native or matched); on TraCRQA and ASQA they use the native configuration. With the Qwen3-8B reader, GraphRAG-Global uses dynamic community selection (static level-2 map-reduce was infeasible on the shared reader); with gpt-4o-mini it uses static level-2 search. Qwen3-8B\,+\,LoRA closed-book: the merged reader adapter of \sys{}+LoRA, no retrieval. TraCRQA references: gold v3 candidate (pending author review). TraCRQA \sys{}: the 7 single-fact questions that cite a list of sections were re-run with the section-list constraint (Section~\ref{sec:query}); every other question has identical retrieval inputs and reuses the earlier run.
+\par\smallskip\footnotesize All systems share text-embedding-3-small; gpt-4o-mini performs retrieval-side and indexing calls in every setting, and the reader writes every answer. Judge: gpt-5-mini (WildGraphBench official binary prompt; TraCRQA statement F1 for synthesis). WildGraphBench: accuracy over all 667 single-fact (SF) and 191 multi-fact (MF) questions, unanswered questions counted as wrong; Avg is the accuracy over all 858 questions. ASQA-928: STR-EM, ROUGE-L and D-R over all ASQA dev questions except 20 used during development. TraCRQA-100: accuracy on 34 SF and 33 MF questions, statement F1 on 33 synthesis questions. Closed-book rows answer without retrieval. Avg rank: mean rank (1 = best) within the reader block over the seven independent columns (WildGraphBench SF and MF, ASQA STR-EM and ROUGE-L, TraCRQA SF, MF and Syn F1); not computed for closed-book rows, single-system blocks, or rows with subset cells. $^\dagger$ GraphRAG-Global with Qwen3-8B: WildGraphBench SF on a stratified 100-question subset (full set $\approx$28\,h) and ASQA on ASQA-100 (a random 100 of the 928; $\approx$330\,s per question). $^\ddagger$ MF: mean of two independent runs (52.88, 47.12). Qwen3-8B baselines on WildGraphBench use the better of each method{\textquoteright}s two prompt configurations (native or matched); on TraCRQA and ASQA they use the native configuration. With the Qwen3-8B reader, GraphRAG-Global uses dynamic community selection (static level-2 map-reduce was infeasible on the shared reader); with gpt-4o-mini it uses static level-2 search. Qwen3-8B\,+\,LoRA closed-book: the merged reader adapter of \sys{}+LoRA, no retrieval. TraCRQA references: gold v3 candidate (pending author review). TraCRQA \sys{}: PDF catalog with page-chrome removal and short-line grouping (Section~\ref{sec:catalog}).
 \end{table*}
