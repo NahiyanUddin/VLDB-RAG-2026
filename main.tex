@@ -29,7 +29,7 @@
 \emergencystretch=2em
 
 \begin{document}
-\title{\sys: Verified Sub-Question Decomposition and Evidence Traversal for Multi-Hop Retrieval-Augmented Generation}
+\title{\sys: Verified Sub-Question Decomposition and Evidence Traversal for Multi-Fact Question Answering}
 
 
 \author{Md Nahiyan Uddin}
@@ -176,10 +176,10 @@ $B_{\text{sub}}$, $B_{\text{final}}$ & token budgets per sub-question and for th
 Table~\ref{tab:notation} summarizes our notation. A collection $\mathcal{D}$ consists of documents, and each document $d$ is a sequence of passages $p_{d,1},\dots,p_{d,n_d}$ in reading order. A passage is a paragraph or a group of short lines such as a list (Section~\ref{sec:offline}). Documents are organized into a \emph{scope tree} $\mathcal{T}$ that reflects their provenance, for example \texttt{US/State/Virginia} or \texttt{NIST}. Each scope $s$ covers the documents $\mathcal{D}(s)$ below it, and the root covers all of $\mathcal{D}$. An \emph{evidence span} is a contiguous run of passages $[p_{d,i},p_{d,j}]$ within one document.
 
 \paragraph{Question types.}
-Following multi-hop QA benchmarks~\cite{hotpotqa,musique,wildgraphbench}, a question $q$ requests a set of \emph{components} $F(q)=\{f_1,\dots,f_m\}$. A component is one requested fact together with the qualifiers that make it correct: who must act, by when, under which conditions, and with which exceptions. For example, if a provision states that ``the operator must notify the regulator within 72 hours of becoming aware of an incident, unless the incident is minor,'' the fact is the duty to notify, and the actor, recipient, deadline, and exception are its qualifiers. An answer that says only ``incidents must be reported'' is therefore incorrect. We distinguish three question types:
+Following WildGraphBench~\cite{wildgraphbench}, a question $q$ requests a set of \emph{components} $F(q)=\{f_1,\dots,f_m\}$. A component is one requested fact together with the qualifiers that make it correct: who must act, by when, under which conditions, and with which exceptions. For example, if a provision states that ``the operator must notify the regulator within 72 hours of becoming aware of an incident, unless the incident is minor,'' the fact is the duty to notify, and the actor, recipient, deadline, and exception are its qualifiers. An answer that says only ``incidents must be reported'' is therefore incorrect. We distinguish three question types:
 \begin{itemize}
 \item A \emph{single-fact question} requests one component ($m{=}1$) that one passage states, such as the notification deadline above.
-\item A \emph{multi-fact question} requests several components ($m\ge2$) that may lie in different sections or documents, and one component may depend on another. Answering it requires multi-hop reasoning. In the Virginia question of Section~1, the first sub-question finds the definition of ``computer'' in \S~18.2-152.2, which identifies the governing article (Article~7.1). The second sub-question depends on that result: it searches Article~7.1 for the provision that makes a use of a computer a Class~6 felony (\S~18.2-152.7).
+\item A \emph{multi-fact question} requests several components ($m\ge2$) that may lie in different sections or documents, and one component may depend on another. Answering it requires retrieving every component and, when components depend on each other, retrieving them in dependency order. In the Virginia question of Section~1, the first sub-question finds the definition of ``computer'' in \S~18.2-152.2, which identifies the governing article (Article~7.1). The second sub-question depends on that result: it searches Article~7.1 for the provision that makes a use of a computer a Class~6 felony (\S~18.2-152.7).
 \item A \emph{synthesis question} asks for the content of a whole section and is scored by how many reference statements the answer covers.
 \end{itemize}
 Single-fact and multi-fact answers are judged \emph{all-or-nothing}: an answer is correct only if it states every component with its qualifiers~\cite{wildgraphbench}. A question may also impose \emph{hard constraints} $C(q)$, such as an explicit jurisdiction, document, or section, that every piece of evidence must satisfy.
@@ -289,37 +289,6 @@ The generator receives the accepted evidence first, in source order and within t
 Every part of the execution is bounded: at most $T_{\max}$ sub-questions, one repair per sub-question, $k$ starting passages per retrieval, a look-ahead of $L$, and token budgets $B_{\text{sub}}$ and $B_{\text{final}}$. Because the miss counter resets after each accepted passage, a retrieval makes $O(k\,L\,(r+1))$ gate calls, where $r$ is the number of accepted passages. The cost thus grows with the evidence actually used, not with the size of the collection, and index lookups are logarithmic-time approximate searches on the selected shards. For traceability, every run writes a trace per question: the plan before and after each rewrite, the selected scopes, the candidate pool with its ranks, each gate decision with its reason, the verification outcomes, and the final evidence identifiers. A wrong answer can therefore be attributed to retrieval, gating, binding, or generation.
 
 % ============================================================================
-\section{Experimental Evaluation}\label{sec:experiments}
-We first describe the setup (Section~\ref{sec:setup}). We then compare all systems overall (Section~\ref{sec:overall}) and on each dataset (Sections~\ref{sec:wgb}--\ref{sec:asqa}), and finally analyze the components (Section~\ref{sec:ablation}), the cost (Section~\ref{sec:cost}), and the choice of generator (Section~\ref{sec:reader}).
-
-\subsection{Experimental Setup}\label{sec:setup}
-
-\paragraph{Datasets.}
-We use three datasets.
-\begin{itemize}
-\item \emph{WildGraphBench}~\cite{wildgraphbench}: all 191 multi-fact and 667 single-fact questions over 12 topic collections of Web reference pages (\WgbDocs\ documents in the 11 collections with multi-fact questions). Only the provided reference pages are indexed.
-\item \emph{TraCRQA-100}: our benchmark, described below.
-\item \emph{ASQA}~\cite{asqa}: 928 development questions (all 948 except 20 used during development) over the shared annotated-evidence corpus of \AsDocs\ documents. ASQA questions are ambiguous but mostly single-hop, so ASQA tests whether the multi-hop design costs accuracy on simpler questions.
-\end{itemize}
-
-\paragraph{The TraCRQA-100 benchmark.}\label{sec:tracrqa}
-TraCRQA targets questions whose answers depend on conditions and exceptions in regulatory text that is not drawn from Wikipedia. Its corpus contains \TrDocs\ PDFs: U.S.\ federal and state statutes and administrative codes, NIST and other federal guidance, and international regulations and strategies. Each question is written from a cited evidence region and stores the source document, its hash, the page numbers, and the exact supporting text. TraCRQA-100 is a balanced test set of 34 single-fact, 33 multi-fact, and 33 synthesis questions, sampled with a fixed seed. Multi-fact questions pair a definition in one section with the operative rule in another, as in Figure~\ref{fig:teaser}, or combine provisions across documents. Reference answers for multi-fact and synthesis questions were drafted from the cited evidence by gpt-4.1 and screened by an automatic entailment check, and every reference answer was then reviewed by two reviewers against its cited evidence.
-
-\paragraph{Baselines.}
-We compare with eight systems: two flat retrievers, Naive RAG (dense top-$k$) and BM25~\cite{bm25}, and six graph-based systems, HippoRAG~2~\cite{hipporag2}, LinearRAG~\cite{linearrag}, LightRAG in hybrid mode~\cite{lightrag}, Microsoft GraphRAG with local and global search~\cite{graphrag}, and Fast-GraphRAG~\cite{fastgraphrag}. All systems index the same corpora with the same embedding model. The flat baselines use the same answer instructions as \sys, which makes them stronger than with a bare prompt. The PDF passage rules of Section~\ref{sec:offline} are part of \sys; the baselines use their own chunking.
-
-\paragraph{Implementation.}
-The agent model is gpt-4o-mini, which also performs all indexing and extraction calls of the graph-based baselines. Embeddings use text-embedding-3-small (1536 dimensions) with asymmetric query and passage prefixes. Chunks are sentences and 256-token windows with a 16-token overlap. Each leaf scope has an HNSW index ($M{=}32$, $\textit{efConstruction}{=}200$, $\textit{efSearch}{=}100$), and small scopes use exact search. Per selected scope, \sys\ retrieves 16 dense and 16 lexical chunks, fuses them with reciprocal rank fusion ($k{=}60$) into a pool of at most 32 passages, and reranks the pool shown as 200-token snippets, keeping $k{=}8$ starting passages. Traversal uses $L{=}3$ and at most 80 steps per direction; plans use $T_{\max}{=}30$ and $B_{\text{sub}}{=}B_{\text{final}}{=}28$k tokens. The WildGraphBench index of the 11 multi-fact collections holds \WgbParas\ passages and \WgbAnchors\ chunks (946{,}828 distinct texts; 13.0\,GB on disk), and the TraCRQA index holds \TrParas\ passages and \TrAnchors\ chunks. Parameters were set on 40 WildGraphBench questions (the first 20 multi-fact questions of the technology and culture collections); none was tuned on TraCRQA or ASQA.
-
-\paragraph{Generator.}
-To measure retrieval rather than the generator's memory, every system uses the same generator for every answer-producing call: Qwen3-8B~\cite{qwen3}, served with vLLM~\cite{vllm} in fp16 with a 32k-token context, temperature~0, and thinking disabled. We chose it by measurement. Without retrieval, it answers 27\% of the WildGraphBench multi-fact questions, against 46\% for gpt-4o-mini and 63\% for gpt-4.1, so accuracy differences between systems reflect what they retrieve. For completeness we also report all systems with gpt-4o-mini as generator, and \sys\ with a fine-tuned Qwen3-8B (Section~\ref{sec:reader}). For each generator, a \emph{closed-book} run answers every question without retrieval and measures what the generator already knows; for the fine-tuned generator, this run uses the merged adapter.
-
-\paragraph{Context budgets.}
-Systems differ widely in how much context they give the generator, and a single setting can favor some of them. We therefore run every baseline under three configurations: \emph{native} (library defaults, capped to fit the generator's context), \emph{matched} (about 7.5k tokens of retrieved context per call), and \emph{legacy} (the settings of earlier published runs). On WildGraphBench, each baseline is reported at its best configuration; on TraCRQA and ASQA, it is reported in the native configuration. With gpt-4o-mini, GraphRAG-Global uses static level-2 map-reduce search. With Qwen3-8B, this search was infeasible on a shared generator (about 330\,s per ASQA question), so GraphRAG-Global uses dynamic community selection, and we evaluate its WildGraphBench single-fact accuracy on a stratified 100-question subset and its ASQA scores on a random 100 of the 928 questions (marked $^\dagger$ in Table~\ref{tab:main}).
-
-\paragraph{Answer grounding.}
-The baselines' answer prompts differ in how strictly they confine the generator to the retrieved context (Table~\ref{tab:grounding}). We keep every library's own prompt unchanged. A \emph{strict} rule allows only statements found in the context, a \emph{soft} rule forbids fabrication but not the use of the generator's own knowledge, and a \emph{permissive} rule invites general knowledge; HippoRAG~2 and LinearRAG state no rule. Without a strict rule, a correct answer can come from the generator's memory instead of from retrieval. \sys\ uses a strict rule. The rule matters: with gpt-4o-mini on WildGraphBench multi-fact questions, replacing GraphRAG-Local's general-knowledge clause by a strict rule lowers it from 104 to 93 correct answers ($p{=}0.019$), whereas giving \sys\ the permissive wording leaves it unchanged (95 vs.\ 93; $p{=}0.84$).
-
 \begin{table*}[t]
 \centering
 \small
@@ -342,6 +311,38 @@ HippoRAG~2, LinearRAG & none & Reading-comprehension prompt: ``Conclude with `An
 \bottomrule
 \end{tabularx}
 \end{table*}
+
+\section{Experimental Evaluation}\label{sec:experiments}
+We first describe the setup (Section~\ref{sec:setup}). We then compare all systems overall (Section~\ref{sec:overall}) and on each dataset (Sections~\ref{sec:wgb}--\ref{sec:asqa}), and finally analyze the components (Section~\ref{sec:ablation}), the cost (Section~\ref{sec:cost}), and the choice of generator (Section~\ref{sec:reader}).
+
+\subsection{Experimental Setup}\label{sec:setup}
+
+\paragraph{Datasets.}
+We use three datasets.
+\begin{itemize}
+\item \emph{WildGraphBench}~\cite{wildgraphbench}: all 191 multi-fact and 667 single-fact questions over 12 topic collections of Web reference pages (\WgbDocs\ documents in the 11 collections with multi-fact questions). Only the provided reference pages are indexed.
+\item \emph{TraCRQA-100}: our benchmark, described below.
+\item \emph{ASQA}~\cite{asqa}: 928 development questions (all 948 except 20 used during development) over the shared annotated-evidence corpus of \AsDocs\ documents. ASQA questions are ambiguous but mostly single-hop, so ASQA tests whether the multi-fact design costs accuracy on simpler questions.
+\end{itemize}
+
+\paragraph{The TraCRQA-100 benchmark.}\label{sec:tracrqa}
+TraCRQA targets questions whose answers depend on conditions and exceptions in regulatory text that is not drawn from Wikipedia. Its corpus contains \TrDocs\ PDFs: U.S.\ federal and state statutes and administrative codes, NIST and other federal guidance, and international regulations and strategies. Each question is written from a cited evidence region and stores the source document, its hash, the page numbers, and the exact supporting text. TraCRQA-100 is a balanced test set of 34 single-fact, 33 multi-fact, and 33 synthesis questions, sampled with a fixed seed. Multi-fact questions pair a definition in one section with the operative rule in another, as in Figure~\ref{fig:teaser}, or combine provisions across documents. Reference answers for multi-fact and synthesis questions were drafted from the cited evidence by gpt-4.1 and screened by an automatic entailment check, and every reference answer was then reviewed by two reviewers against its cited evidence.
+
+\paragraph{Baselines.}
+We compare with eight systems: two flat retrievers, Naive RAG (dense top-$k$) and BM25~\cite{bm25}, and six graph-based systems, HippoRAG~2~\cite{hipporag2}, LinearRAG~\cite{linearrag}, LightRAG in hybrid mode~\cite{lightrag}, Microsoft GraphRAG with local and global search~\cite{graphrag}, and Fast-GraphRAG~\cite{fastgraphrag}. All systems index the same corpora with the same embedding model. The flat baselines use the same answer instructions as \sys, which makes them stronger than with a bare prompt. The PDF passage rules of Section~\ref{sec:offline} are part of \sys; the baselines use their own chunking.
+
+\paragraph{Implementation.}
+The agent model is gpt-4o-mini, which also performs all indexing and extraction calls of the graph-based baselines. Embeddings use text-embedding-3-small (1536 dimensions) with asymmetric query and passage prefixes. Chunks are sentences and 256-token windows with a 16-token overlap. Each leaf scope has an HNSW index ($M{=}32$, $\textit{efConstruction}{=}200$, $\textit{efSearch}{=}100$), and small scopes use exact search. Per selected scope, \sys\ retrieves 16 dense and 16 lexical chunks, fuses them with reciprocal rank fusion ($k{=}60$) into a pool of at most 32 passages, and reranks the pool shown as 200-token snippets, keeping $k{=}8$ starting passages. Traversal uses $L{=}3$ and at most 80 steps per direction; plans use $T_{\max}{=}30$ and $B_{\text{sub}}{=}B_{\text{final}}{=}28$k tokens. The WildGraphBench index of the 11 multi-fact collections holds \WgbParas\ passages and \WgbAnchors\ chunks (946{,}828 distinct texts; 13.0\,GB on disk), and the TraCRQA index holds \TrParas\ passages and \TrAnchors\ chunks. Parameters were set on 40 WildGraphBench questions (the first 20 multi-fact questions of the technology and culture collections); none was tuned on TraCRQA or ASQA.
+
+\paragraph{Generator.}
+To measure retrieval rather than the generator's memory, every system uses the same generator for every answer-producing call: Qwen3-8B~\cite{qwen3}, served with vLLM~\cite{vllm} in fp16 with a 32k-token context, temperature~0, and thinking disabled. We chose it by measurement. Without retrieval, it answers 27\% of the WildGraphBench multi-fact questions, against 46\% for gpt-4o-mini and 63\% for gpt-4.1, so accuracy differences between systems reflect what they retrieve. For completeness we also report all systems with gpt-4o-mini as generator, and \sys\ with a fine-tuned Qwen3-8B (Section~\ref{sec:reader}). For each generator, a \emph{closed-book} run answers every question without retrieval and measures what the generator already knows; for the fine-tuned generator, this run uses the merged adapter.
+
+\paragraph{Context budgets.}
+Systems differ widely in how much context they give the generator, and a single setting can favor some of them. We therefore run every baseline under three configurations: \emph{native} (library defaults, capped to fit the generator's context), \emph{matched} (about 7.5k tokens of retrieved context per call), and \emph{legacy} (the settings of earlier published runs). On WildGraphBench, each baseline is reported at its best configuration; on TraCRQA and ASQA, it is reported in the native configuration. With gpt-4o-mini, GraphRAG-Global uses static level-2 map-reduce search. With Qwen3-8B, this search was infeasible on a shared generator (about 330\,s per ASQA question), so GraphRAG-Global uses dynamic community selection, and we evaluate its WildGraphBench single-fact accuracy on a stratified 100-question subset and its ASQA scores on a random 100 of the 928 questions (marked $^\dagger$ in Table~\ref{tab:main}).
+
+\paragraph{Answer grounding.}
+The baselines' answer prompts differ in how strictly they confine the generator to the retrieved context (Table~\ref{tab:grounding}). We keep every library's own prompt unchanged. A \emph{strict} rule allows only statements found in the context, a \emph{soft} rule forbids fabrication but not the use of the generator's own knowledge, and a \emph{permissive} rule invites general knowledge; HippoRAG~2 and LinearRAG state no rule. Without a strict rule, a correct answer can come from the generator's memory instead of from retrieval. \sys\ uses a strict rule. The rule matters: with gpt-4o-mini on WildGraphBench multi-fact questions, replacing GraphRAG-Local's general-knowledge clause by a strict rule lowers it from 104 to 93 correct answers ($p{=}0.019$), whereas giving \sys\ the permissive wording leaves it unchanged (95 vs.\ 93; $p{=}0.84$).
+
 
 \paragraph{Metrics and statistics.}
 Single-fact and multi-fact answers are judged correct or incorrect by gpt-5-mini~\cite{llmjudge} through each benchmark's official prompt, and every system in a comparison goes through the same judge. WildGraphBench \emph{Avg} is the accuracy over all 858 questions. Synthesis answers are scored by statement-level F1 against the reference statements. ASQA is scored by its official metrics: STR-EM (exact match of the short answers), ROUGE-L, and D-R, which combines ROUGE-L with QA-F1, a question-answering-based disambiguation score. Failed or overlong generations count as incorrect. We report exact McNemar tests and paired bootstrap 95\% intervals (10{,}000 resamples) on the same questions. To summarize performance across datasets, we report each system's mean rank (1 = best) within its generator block over seven columns: WildGraphBench single- and multi-fact, ASQA STR-EM and ROUGE-L, and TraCRQA single-fact, multi-fact, and synthesis F1. The mean rank is not computed for closed-book rows, for the single-system block of the fine-tuned generator, or for rows with subset results.
@@ -391,7 +392,7 @@ Figure~\ref{fig:wgb} and Table~\ref{tab:wgb} show that \sys\ answers more multi-
 \item \emph{Offline graph construction gives no consistent advantage.} Only GraphRAG-Local reaches the level of Naive RAG. The other graph-based systems answer from extracted entities, summaries, or graph-selected chunks, which often omit the qualifiers that an all-or-nothing judgment requires, and none of them decomposes the question.
 \item \emph{Corpus-level summaries do not answer specific questions.} GraphRAG-Global, designed for summarizing a whole corpus, is among the least accurate systems.
 \end{itemize}
-The multi-hop design does not cost accuracy on simpler questions: on the 667 single-fact questions, \sys\ is also the most accurate system, significantly ahead of every baseline except Naive RAG ($p{=}0.09$).
+The multi-fact design does not cost accuracy on simpler questions: on the 667 single-fact questions, \sys\ is also the most accurate system, significantly ahead of every baseline except Naive RAG ($p{=}0.09$).
 
 % ---------------- TraCRQA
 \subsection{Results on TraCRQA-100}\label{sec:tracr}
