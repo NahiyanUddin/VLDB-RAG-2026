@@ -31,13 +31,54 @@
 \begin{document}
 \title{\sys: Query-Adaptive Hierarchical Retrieval and Evidence Traversal for Retrieval-Augmented Generation over Large-Scale Knowledge Bases}
 
-\author{Anonymous Author(s)}
+\author{Md Nahiyan Uddin}
 \affiliation{%
-  \institution{Anonymous Institution}
-  \city{City}
-  \country{Country}
+  \institution{The University of Texas at Dallas}
+  \city{Dallas, Texas}
+  \country{US}
 }
-\email{anonymous@example.com}
+\email{md.uddin@utdallas.edu}
+
+\author{Sabbir Ahmed}
+\affiliation{%
+  \institution{The University of Texas at Dallas}
+  \city{Dallas, Texas}
+  \country{US}
+}
+\email{sabbir.ahmed2@utdallas.edu}
+
+\author{Trayce Hockstad}
+\affiliation{%
+  \institution{The University of Alabama}
+  \city{Tuscaloosa, Alabama}
+  \country{US}
+}
+\email{tahockstad@ua.edu}
+
+\author{Latifur Khan}
+\affiliation{%
+  \institution{The University of Texas at Dallas}
+  \city{Dallas, Texas}
+  \country{US}
+}
+\email{lkhan@utdallas.edu}
+
+\author{Imtiaz Karim}
+\affiliation{%
+  \institution{The University of Texas at Dallas}
+  \city{Dallas, Texas}
+  \country{US}
+}
+\email{imtiaz.karim@utdallas.edu}
+
+\author{Bhavani Thuraisingham}
+\affiliation{%
+  \institution{The University of Texas at Dallas}
+  \city{Dallas, Texas}
+  \country{US}
+}
+\email{bxt043000@utdallas.edu}
+
 
 \begin{abstract}
 Multi-fact questions over large document collections, such as statutes and technical standards, require retrieving scattered, dependent facts while preserving their conditions and exceptions. Existing retrieval-augmented generation (RAG) systems fall short in two ways: one-shot and graph-based methods fix evidence boundaries and retrieval structure before execution, while iterative agents propagate errors when unverified intermediate answers rewrite later queries. We present \sys, an agentic RAG system that treats evidence acquisition as a bounded, verifiable query plan over a hierarchically scoped knowledge base, resolving both evidence extent and query dependencies at execution time. Offline, \sys\ organizes documents into jurisdiction- and source-level scopes and indexes fine-grained anchors (sentences and 256-token windows) mapped to source paragraphs. At query time, it decomposes questions into dependent subqueries, routes each under hard scope constraints, and retrieves candidates via hybrid search and listwise reranking. To recover complete provisions without error propagation, \sys\ expands anchors through relevance-gated bidirectional traversal and verifies every intermediate answer against cited evidence before binding it to dependent subqueries. To isolate retrieval quality from reader memorization and context-length effects, we evaluate all nine systems with a shared low-memorization open-weight reader and test every baseline under three context-budget configurations. On the 191 multi-fact questions of WildGraphBench (1.54M anchors), \sys\ achieves \WgbOursAcc\% accuracy, ranking first overall and significantly outperforming six of eight baselines in every configuration. On TraCRQA-100, our transportation-cybersecurity policy benchmark, \sys\ raises multi-fact accuracy from \TrBestMulti\% to \TrOursMulti\%. Component ablations confirm that decomposition drives the largest accuracy gain (9 points), whereas relevance-gated traversal accounts for 84\% of LLM calls and exposes a direct accuracy-cost trade-off.
