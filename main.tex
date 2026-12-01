@@ -95,7 +95,7 @@ Many questions over document collections require multi-hop reasoning: the questi
 % Teaser: two-column float defined right after the title block, so it lands at the top of page 2 and page 1 holds the abstract and introduction.
 \begin{figure*}[t]
   \centering
-  \IfFileExists{figures/teaser.pdf}{\includegraphics[width=0.66\textwidth]{figures/teaser}}{\figplaceholder{6.5cm}{Figure 1 (teaser). See FIGURE\_PROMPTS.md.}}
+  \IfFileExists{figures/teaser.pdf}{\includegraphics[width=0.90\textwidth]{figures/teaser}}{\figplaceholder{6.5cm}{Figure 1 (teaser). See FIGURE\_PROMPTS.md.}}
   \caption{One-shot RAG and graph-based RAG each miss part of a two-part legal question; \sys\ answers both parts. One-shot RAG retrieves once for the whole question and finds only the definition. Graph-based RAG answers from entity summaries that leave out the conditions of the offense. \sys\ first finds the definition, checks it, uses it to search the right article of the Code, and extends the match to the full provision.}
   \Description{Three-panel comparison of retrieval strategies on a two-part legal question.}
   \label{fig:teaser}
