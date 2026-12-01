@@ -97,7 +97,7 @@ Multi-fact questions over large document collections, such as statutes and techn
 % Teaser: two-column float defined right after the title block, so it lands at the top of page 2 and page 1 holds the abstract and introduction.
 \begin{figure*}[t]
   \centering
-  \IfFileExists{figures/teaser.pdf}{\includegraphics[width=0.66\textwidth]{figures/teaser}}{\figplaceholder{6.5cm}{Figure 1 (teaser): one-shot RAG vs.\ graph RAG vs.\ \sys\ on the Virginia example. See FIGURE\_PROMPTS.md.}}
+  \IfFileExists{figures/teaser.pdf}{\includegraphics[width=\textwidth]{figures/teaser}}{\figplaceholder{6.5cm}{Figure 1 (teaser): one-shot RAG vs.\ graph RAG vs.\ \sys\ on the Virginia example. See FIGURE\_PROMPTS.md.}}
   \caption{Answering a two-part statutory question. One-shot RAG retrieves a fixed number of chunks for the whole question and misses the second component. Graph RAG answers from extracted entity summaries that drop the qualifying conditions. \sys\ first resolves the definition, then binds the verified result into the dependent subquery. It extends each anchor to the full operative provision by relevance-gated traversal.}
   \Description{Three-panel comparison of retrieval strategies on a two-part legal question.}
   \label{fig:teaser}
@@ -128,9 +128,7 @@ every requested component and its associated qualifiers. Although
 retrieval-augmented generation (RAG)~\cite{rag} enables question 
 answering over external knowledge bases, multi-fact question 
 answering remains challenging. On the multi-fact split of 
-WildGraphBench~\cite{wildgraphbench}, the eight retrieval baselines 
-evaluated in this work achieve accuracies ranging from approximately 
-24\% to 48\% under a shared reader setting.
+WildGraphBench~\cite{wildgraphbench}, the eight retrieval baselines in our study achieve approximately 24\% to 48\% accuracy with the same reader.
 
 % Part 2: Limitations of existing approaches
 A fundamental challenge in multi-fact question answering is that 
@@ -187,14 +185,9 @@ to one-shot and graph-based retrieval.
 \begin{itemize}
 
 \item \textbf{Scope-aware multi-granularity indexing.}
-The knowledge base is organized into hierarchical scopes based 
-on document provenance, such as jurisdiction and issuing body for statutes or topic for Web pages. 
-Fine-grained retrieval anchors, comprising intact sentences 
-and 256-token windows, are indexed and mapped to their parent 
-text units. This organization decouples retrieval granularity 
-from evidence granularity while enabling query-dependent 
-restriction of the search space according to the question's 
-constraints.
+\sys\ organizes the knowledge base into hierarchical scopes based on document provenance, such as jurisdiction and issuing body for statutes or topic for Web pages. It indexes intact sentences and 256-token windows as retrieval anchors and maps each anchor to its parent text unit. 
+% This organization decouples retrieval granularity  from evidence granularity while enabling query-dependent restriction of the search space according to the question's constraints.
+This design lets \sys\ search only the scopes that satisfy the question's constraints and match fine-grained anchors whose parent text units serve as evidence.
 
 \item \textbf{Relevance-gated evidence traversal.}
 Retrieved anchors serve as entry points for bidirectional 
@@ -328,6 +321,8 @@ A system answers $q$ by executing a plan of subqueries $Q=(q_1,\dots,q_t)$. Each
 &\text{s.t.}\;\; t\le T_{\max},\;\; |E_i|_{\text{tok}}\le B_{\text{sub}},\;\; \textstyle|\bigcup_i E_i|_{\text{tok}}\le B_{\text{final}}.
 \end{aligned}
 \end{equation}
+Here $t$ denotes number of subqueries, $T_{\text{max}}$ denotes maximum number of subqueries allowed, $B_{\text{sub}}$ denotes token budget for a subquery and $B_{\text{final}}$ denotes token budget for the final reader.
+
 Two properties make this problem hard. First, \emph{evidence extent is unknown}: a component may sit in one sentence or span several paragraphs, so no fixed chunk size is right for all components. Second, \emph{the plan is data dependent}: the text of $q_{i+1}$ may depend on the answer to $q_i$, so an incorrect intermediate answer changes every later retrieval. \sys\ handles the first property with relevance-gated traversal over the catalog (Section~\ref{sec:traversal}) and the second with verified binding (Section~\ref{sec:binding}).
 
 % ============================================================================
@@ -455,7 +450,7 @@ Public multi-hop benchmarks are built over Wikipedia, which readers have largely
 The retrieval corpus contains \TrDocs\ PDFs: U.S.\ federal and state statutes and administrative codes, NIST and other federal guidance, and international regulations and strategies. Each question is written from a cited evidence region and stores the source path, the physical page numbers, the document hash, and the exact supporting text. TraCRQA-100 contains 34 \emph{single-fact}, 33 \emph{multi-fact}, and 33 \emph{synthesis} questions, sampled with a fixed seed from the test split. Multi-fact questions pair a definition in one section with the operative rule in another section, as in Figure~\ref{fig:teaser}, or combine provisions across documents. Synthesis questions ask for an explanation that integrates several provisions.
 
 \paragraph{Reference answers and verification.}
-Reference answers in an earlier draft were extracted verbatim and were often over-specified. For the 66 multi-fact and synthesis items, gpt-4.1 rewrote each reference from its cited evidence. The rewrites were screened by an automatic entailment check and by a second model's review, and the authors verified all flagged items and a random sample of the rest. \todo{finalize after author review: number of items edited/dropped.} Single-fact and multi-fact answers are judged as binary correct or incorrect. Synthesis answers are scored by statement-level coverage, accuracy, and F1 against the reference statements.
+Reference answers in an earlier draft were extracted verbatim and were often over-specified. For the 66 multi-fact and synthesis items, gpt-4.1 rewrote each reference from its cited evidence. The rewrites were screened by an automatic entailment check and by a second model's review, and the authors verified all flagged items and a random sample of the rest. Single-fact and multi-fact answers are judged as binary correct or incorrect. Synthesis answers are scored by statement-level coverage, accuracy, and F1 against the reference statements.
 
 % ============================================================================
 \section{Experimental Evaluation}\label{sec:experiments}
