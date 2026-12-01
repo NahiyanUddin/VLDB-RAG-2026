@@ -1,0 +1,54 @@
+\begin{table}[t]
+\caption{Summary of notation.}
+\label{tab:notation}
+\small
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}l p{6.2cm}@{}}
+\toprule
+Symbol & Meaning \\
+\midrule
+$\mathcal{D}$, $d$ & document collection; individual document \\
+$p_{d,j}$ & $j$-th passage of document $d$ in source order \\
+$c$, $\pi(c)$ & retrieval chunk; corresponding source passage \\
+$\mathcal{T}$, $s$ & hierarchical scope tree; individual scope \\
+$\mathcal{D}(s)$ & documents covered by scope $s$ \\
+$q$, $C(q)$ & input question; hard scope constraints \\
+$F(q)$ & set of requested facts and their qualifiers \\
+$Q$ & ordered sub-question execution plan \\
+$q_i$, $a_i$ & $i$-th sub-question; corresponding sub-answer \\
+$S_i$ & retrieval scopes selected for $q_i$ \\
+$E_0$ & evidence retrieved for the original question \\
+$E_i$, $E$ & evidence retrieved for $q_i$; final evidence context \\
+$G$ & language model for answer generation and verification \\
+$k$, $L$ & number of starting passages; traversal look-ahead \\
+$T_{\max}$ & maximum number of executed sub-questions \\
+$B_{\text{sub}}$, $B_{\text{final}}$ & sub-question and final evidence token budgets \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\paragraph{Documents, passages, and scopes.}
+Let $\mathcal{D}$ denote a document collection, where each document $d \in \mathcal{D}$ consists of an ordered sequence of passages $(p_{d,1},\dots,p_{d,n_d})$. A passage is a structural unit of the source document, such as a paragraph or an enumerated list (Section~\ref{sec:offline}). Each passage is associated with a set of finer-grained retrieval chunks, where $\pi(c)$ maps a chunk $c$ to its source passage. Documents are organized into a hierarchical \emph{scope tree} $\mathcal{T}$ according to their provenance or organizational structure, such as \texttt{US/State/Virginia} or \texttt{NIST}. Each node $s \in \mathcal{T}$ represents a scope covering the document subset $\mathcal{D}(s) \subseteq \mathcal{D}$, with the root covering the entire collection. We define an \emph{evidence span} as a contiguous sequence of passages $(p_{d,i},\dots,p_{d,j})$ within a document, where $i \leq j$. Table~\ref{tab:notation} summarizes the notation used throughout the paper.
+
+\paragraph{Question types.}
+Following existing multi-hop question answering benchmarks~\cite{hotpotqa,musique,wildgraphbench}, we represent the information requested by a question $q$ as a set of components $F(q)=\{f_1,\dots,f_m\}$. Each component comprises a requested fact and the contextual qualifiers necessary for its correct interpretation, including applicable entities, conditions, numerical requirements, and exceptions. For instance, a regulatory provision requiring an operator to notify a regulator within 72 hours of becoming aware of an incident, unless the incident is minor, constitutes a fact whose validity depends on its actor, recipient, deadline, and exception. We distinguish three question types:
+
+\begin{itemize}
+    \item \textbf{Single-fact questions} request a single factual component ($m=1$), typically supported by a localized evidence span.
+    \item \textbf{Multi-fact questions} request multiple factual components ($m\geq2$), potentially distributed across sections or documents. These components may be independent or exhibit dependencies in which resolving one component informs the retrieval of another. The latter case constitutes multi-hop question answering.
+    \item \textbf{Synthesis questions} require the integration of information from an extended evidence region into a coherent response, with correctness evaluated through statement-level agreement with a reference answer.
+\end{itemize}
+
+For single-fact and multi-fact questions, we adopt an \emph{all-or-nothing} correctness criterion~\cite{wildgraphbench}: an answer is correct only if it covers every requested component and its applicable qualifiers. A question may additionally specify a set of \emph{hard scope constraints} $C(q)$, such as a jurisdiction, issuing authority, document, or statutory section, that restrict the admissible evidence.
+
+\paragraph{Problem formulation.}
+Given a document collection $\mathcal{D}$, its scope tree $\mathcal{T}$, and a question $q$, the objective is to acquire sufficient evidence to generate an answer covering all components in $F(q)$. We formulate evidence acquisition as the execution of an ordered sub-question plan $Q=(q_1,\dots,q_t)$. A dependency $q_i \rightarrow q_j$, where $i<j$, indicates that the formulation or retrieval constraints of $q_j$ depend on information established by the intermediate answer $a_i$. Consequently, the fully instantiated retrieval plan may not be known before execution.
+
+For each executable sub-question $q_i$, the system selects a set of scopes $S_i \subseteq \mathcal{T}$, retrieves evidence spans $E_i$ from the corresponding documents, and generates a sub-answer $a_i$. Let $E_0$ denote the evidence retrieved for the original question and let $E$ denote the final evidence context selected from $E_0 \cup \bigcup_i E_i$. The generator $G$ produces the final answer conditioned on $q$, $E$, and the verified intermediate answers. The objective is to maximize coverage of $F(q)$ while satisfying three requirements:
+
+\begin{itemize}
+    \item \textbf{Scope validity:} Every evidence span supplied to the generator must satisfy the hard constraints $C(q)$ inherited from the original question.
+    \item \textbf{Bounded execution:} The number of executed sub-questions satisfies $t\leq T_{\max}$, the evidence acquired for each sub-question satisfies $\operatorname{tok}(E_i)\leq B_{\text{sub}}$, and the final evidence context satisfies $\operatorname{tok}(E)\leq B_{\text{final}}$, where $\operatorname{tok}(\cdot)$ denotes the token count.
+    \item \textbf{Grounding:} Every factual claim in the generated answer must be supported by the supplied evidence $E$.
+\end{itemize}
+
+Two properties distinguish this problem from conventional fixed-granularity retrieval. First, the required evidence extent is query-dependent: a factual component may be supported by a single sentence or require multiple passages containing its associated conditions and exceptions. Second, retrieval execution is data-dependent: intermediate answers may determine the entities, scopes, and constraints of subsequent retrieval operations, making unsupported intermediate results a source of cascading errors. \sys\ addresses these challenges through relevance-gated evidence traversal and verified dependency binding, respectively, as described in Section~\ref{sec:method}.
