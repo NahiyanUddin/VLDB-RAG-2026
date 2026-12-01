@@ -94,14 +94,14 @@ Multi-fact questions over large document collections, such as statutes and techn
 \vldbtopmatter
 %%% VLDB block end %%%
 
-% Teaser: single-column float placed here so it lands at the top of page 1.
-\begin{figure}[t]
+% Teaser: two-column float defined right after the title block, so it lands at the top of page 2 and page 1 holds the abstract and introduction.
+\begin{figure*}[t]
   \centering
-  \IfFileExists{figures/teaser.pdf}{\includegraphics[width=\linewidth]{figures/teaser}}{\figplaceholder{5.2cm}{Figure 1 (teaser): one-shot RAG vs.\ graph RAG vs.\ \sys\ on the Virginia example. See FIGURE\_PROMPTS.md.}}
+  \IfFileExists{figures/teaser.pdf}{\includegraphics[width=0.85\textwidth]{figures/teaser}}{\figplaceholder{6.5cm}{Figure 1 (teaser): one-shot RAG vs.\ graph RAG vs.\ \sys\ on the Virginia example. See FIGURE\_PROMPTS.md.}}
   \caption{Answering a two-part statutory question. One-shot RAG retrieves a fixed number of chunks for the whole question and misses the second component. Graph RAG answers from extracted entity summaries that drop the qualifying conditions. \sys\ first resolves the definition, then binds the verified result into the dependent subquery. It extends each anchor to the full operative provision by relevance-gated traversal.}
   \Description{Three-panel comparison of retrieval strategies on a two-part legal question.}
   \label{fig:teaser}
-\end{figure}
+\end{figure*}
 
 % ============================================================================
 \section{Introduction}
